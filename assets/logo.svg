@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  logo.svg — علامة كريميزا: حرف C عنابي بإطار دهبي.
+
+  ده اللوجو الافتراضي اللي بيطلع على رأس الفاتورة.
+  لو عنده ملف لوجو جاهز، يحطّه بنفس الاسم (logo.svg) ويستبدل الملف ده،
+  أو يحط logo.png في نفس الفولدر — والاتنين بيشتغلوا من غير ما يتغيّر أي كود.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="600" height="600" role="img" aria-label="كريميزا">
+  <title>Cremiza</title>
+
+  <!-- الإطار الدهبي -->
+  <circle cx="120" cy="120" r="114" fill="none" stroke="#b98a4b" stroke-width="5"/>
+  <circle cx="120" cy="120" r="105" fill="none" stroke="#d9b877" stroke-width="1.4" opacity="0.85"/>
+
+  <!-- القرص العنابي -->
+  <circle cx="120" cy="120" r="101" fill="#6d1f30"/>
+
+  <!-- حرف C -->
+  <path d="M 162.55 86.75 A 54 54 0 1 0 162.55 153.25"
+        fill="none" stroke="#d8b46a" stroke-width="24" stroke-linecap="round"/>
+</svg>
