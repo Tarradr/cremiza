@@ -1,0 +1,37 @@
+:root {
+  --brand: #5E1B2A;
+  --brand-deep: #3F1019;
+  --brand-2: #7A2536;
+  --brand-soft: #F7EBEC;
+  --gold: #B7924F;
+  --gold-deep: #8F6F35;
+  --gold-soft: #FBF4E6;
+  --gold-line: rgba(183, 146, 79, .34);
+  --gold-wash: rgba(183, 146, 79, .10);
+  --gold-wash-2: rgba(183, 146, 79, .22);
+  --bg: #F8F4EE;
+  --bg-2: #F2EADF;
+  --card: #FFFCF7;
+  --line: #E7DCCD;
+  --ink: #2B2427;
+  --ink-2: #4B4147;
+  --muted: #8A7C73;
+  --on-brand: #FBF1E4;
+  --ok: #2C6B4F;
+  --ok-bg: #EAF2ED;
+  --bad: #9C2B2B;
+  --bad-bg: #F8EAEA;
+  --warn: #8A5A12;
+  --warn-bg: #FBF0DA;
+  --shadow: 0 1px 2px rgba(43, 36, 39, .05), 0 14px 30px rgba(43, 36, 39, .06);
+  --fs-base: 15px;
+  --fs-small: 12.5px;
+  --fs-label: 12px;
+  --fs-title: 23px;
+  --fs-kpi: 27px;
+  --fs-h2: 16.5px;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --gap: 14px;
+  --pad: 18px;
+}
