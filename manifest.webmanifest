@@ -1,0 +1,17 @@
+{
+  "name": "كريميزا — نظام الشغل",
+  "short_name": "كريميزا",
+  "description": "نظام كريميزا: بيع وشراء ومخزن ولوحة — شغال من المتصفح من غير سيرفر.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F4EE",
+  "theme_color": "#3F1019",
+  "icons": [
+    { "src": "assets/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
