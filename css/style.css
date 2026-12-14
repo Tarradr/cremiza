@@ -1,0 +1,962 @@
+/* ============================================================
+   style.css — شكل الواجهة.
+
+   مفيش أي مكتبة بره: كل حاجة مكتوبة هنا.
+   الألوان كلها في :root تحت — غيّر اللون من مكان واحد.
+   التصميم اتعمل للموبايل الأول، وبعدين على اللابتوب بيتوسّع.
+   ============================================================ */
+
+/* الألوان مش هنا: السيرفر بيولّدها من palette.py على /css/theme.css
+   (نفس المصدر بتاع نسخة الديسكتوب والورق المطبوع). هنا المقاسات بس. */
+:root {
+  --r: 16px;
+  --r-sm: 10px;
+  --nav-h: 64px;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", "Cairo", system-ui, sans-serif;
+  font-size: var(--fs-base);
+  line-height: 1.65;
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: 700; line-height: 1.3; }
+p { margin: 0 0 8px; }
+a { color: var(--brand); }
+
+/* الأرقام: دايمًا لاتينية ومن الشمال لليمين عشان تترتب صح جوه العربي */
+.num {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
+/* ============================================================
+   1) الهيكل: قايمة على اللابتوب، شريط تحت على الموبايل
+   ============================================================ */
+.app { min-height: 100dvh; }
+
+/* الجداول العريضة بتلف جوه الكارت، ومش بتوسّع الصفحة */
+body { overflow-x: hidden; }
+
+.sidebar { display: none; }
+
+.main {
+  min-width: 0;
+  /* width: 100% مهمة: من غيرها margin:auto بتخلي العمود يضيق على قد المحتوى */
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 14px calc(var(--nav-h) + 26px);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0 12px;
+  background: linear-gradient(var(--bg) 84%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.topbar-brand { display: flex; align-items: center; gap: 8px; }
+
+.mark {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: .5px;
+}
+
+.brand-name { font-weight: 700; letter-spacing: .2px; }
+
+.topbar-title { min-width: 0; text-align: left; }
+.topbar-title h1 { font-size: var(--fs-title); }
+.topbar-date { font-size: var(--fs-label); color: var(--muted); }
+
+/* الشريط اللي تحت على الموبايل */
+.bottomnav {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: var(--nav-h);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 18px rgba(29, 26, 28, .05);
+}
+
+.bottomnav button {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  padding: 8px 2px;
+  cursor: pointer;
+}
+
+.bottomnav button.active { color: var(--brand); font-weight: 700; }
+.bottomnav button .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: transparent;
+}
+.bottomnav button.active .dot { background: var(--gold); }
+
+/* ورقة «المزيد» */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(29, 26, 28, .35);
+  display: grid;
+  align-items: end;
+}
+.sheet[hidden] { display: none; }
+
+.sheet-body {
+  background: var(--card);
+  border-radius: 18px 18px 0 0;
+  padding: 16px 14px calc(18px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sheet-body button {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sheet-body button.active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 700;
+}
+
+/* ============================================================
+   2) الكروت والشبكات
+   ============================================================ */
+/* minmax(0,1fr) مهم: من غيره الجدول بيوسّع العمود ويطلع بره الشاشة */
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+
+.card {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: var(--pad);
+  border-top: 1px solid var(--gold-line);
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.card-head h2 { font-size: var(--fs-h2); }
+.card-head .hint { font-size: 12px; color: var(--muted); }
+
+.card-foot {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.grid { display: grid; gap: 12px; }
+.grid.two { grid-template-columns: 1fr; }
+
+/* الأرقام الكبيرة فوق */
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+.kpi {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 12px;
+  box-shadow: var(--shadow);
+}
+
+.kpi .label { font-size: var(--fs-label); letter-spacing: .2px; color: var(--muted); }
+.kpi .value { font-size: var(--fs-kpi); font-weight: 700; margin-top: 2px; }
+.kpi .hint { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.kpi.brand { background: var(--brand-deep); border-color: var(--brand-deep); color: var(--on-brand); }
+.kpi.brand .label, .kpi.brand .hint { color: var(--on-brand); }
+
+/* سطر «اسم / رقم» */
+.rows { display: grid; }
+.row-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.row-line:last-child { border-bottom: 0; }
+.row-line .k { color: var(--muted); font-size: 13.5px; }
+.row-line .v { font-weight: 600; }
+.row-line.total { border-top: 1px solid var(--ink); border-bottom: 0; margin-top: 4px; }
+
+/* ملخص الفاتورة: ميقفش على عرض الشاشة كلها */
+.rows.narrow { max-width: 560px; }
+.row-line.total .k { color: var(--ink); font-weight: 700; }
+.row-line.total .v { font-size: 17px; }
+
+.pos { color: var(--ok); }
+.neg { color: var(--bad); }
+.muted { color: var(--muted); }
+
+/* ============================================================
+   3) الجداول
+   ============================================================ */
+.table-wrap { min-width: 0; overflow-x: auto; margin: 0 -4px; }
+
+table.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+table.table th {
+  text-align: right;
+  font-weight: 700;
+  font-size: var(--fs-small);
+  color: var(--brand-deep);
+  background: var(--bg-2);
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--gold-line);
+}
+
+table.table td {
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+table.table tr:last-child td { border-bottom: 0; }
+table.table tbody tr.clickable { cursor: pointer; }
+table.table tbody tr.clickable:hover { background: var(--bg); }
+table.table tfoot td { font-weight: 700; border-top: 1px solid var(--ink); border-bottom: 0; }
+
+.empty {
+  padding: 22px 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* ============================================================
+   4) الفورم
+   ============================================================ */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.field { display: grid; gap: 4px; }
+.field.wide { grid-column: 1 / -1; }
+.field > label { font-size: 12px; color: var(--muted); }
+
+input, select, textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+textarea { min-height: 64px; resize: vertical; }
+
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid rgba(94, 27, 42, .16);
+  border-color: var(--brand);
+}
+
+input[type="date"], input[type="month"] { direction: ltr; text-align: right; }
+
+/* سطر البند جوه الفاتورة: على الموبايل بيتقسم تلات سطور، وعلى اللابتوب سطر واحد */
+.lines { display: grid; gap: 8px; }
+
+.line-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "name name"
+    "qty price"
+    "sum del";
+  gap: 8px;
+  align-items: end;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.line-row .f-name { grid-area: name; }
+.line-row .f-qty { grid-area: qty; }
+.line-row .f-price { grid-area: price; }
+.line-row .f-sum { grid-area: sum; }
+.line-row .f-del { grid-area: del; justify-self: end; }
+
+/* فاتورة الشراء فيها خانة زيادة: الشكاير وتاريخ الانتهاء */
+.line-row.buy {
+  grid-template-areas:
+    "name name"
+    "qty price"
+    "sacks expiry"
+    "sum del";
+}
+.line-row.buy .f-sacks { grid-area: sacks; }
+.line-row.buy .f-expiry { grid-area: expiry; }
+
+.line-row .field > label { font-size: 11px; }
+.line-row input, .line-row select { min-height: 38px; font-size: 13.5px; }
+
+.line-sum { font-weight: 700; padding: 4px 0; }
+.line-hint { display: block; font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 8px;
+  color: var(--bad);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* ============================================================
+   5) الأزرار والوسوم
+   ============================================================ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 12px 20px;
+  border: 1px solid var(--brand);
+  border-radius: 11px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+.btn:active { background: var(--brand-2); }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }
+
+.btn.ghost { background: transparent; color: var(--brand); border-color: var(--gold-line); }
+.btn.small { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.btn.block { width: 100%; }
+
+.tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.bad { background: var(--bad-bg); color: var(--bad); }
+.tag.warn { background: var(--warn-bg); color: var(--warn); }
+.tag.grey { background: var(--bg-2); color: var(--muted); }
+
+/* تبويبات داخل الشاشة */
+.tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+
+.tabs button {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.tabs button.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ============================================================
+   6) رسايل
+   ============================================================ */
+.notice {
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.notice.warn { background: var(--warn-bg); border-color: var(--gold-line); color: var(--warn); }
+.notice.bad { background: var(--bad-bg); border-color: var(--line); color: var(--bad); }
+.notice.ok { background: var(--ok-bg); border-color: var(--line); color: var(--ok); }
+
+.loading { padding: 40px 0; text-align: center; color: var(--muted); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--nav-h) + 18px);
+  z-index: 60;
+  max-width: min(92vw, 460px);
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: var(--brand-deep);
+  color: #fff;
+  font-size: 13.5px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+}
+.toast.bad { background: var(--bad); }
+.toast[hidden] { display: none; }
+
+/* ============================================================
+   7) تصغير الجداول على الموبايل عشان الأعمدة تدخل في الشاشة
+   ============================================================ */
+@media (max-width: 899px) {
+  table.table { font-size: 12.5px; }
+  table.table th, table.table td { padding: 8px 5px; }
+  .tag { padding: 2px 7px; font-size: 11px; }
+
+  /* عمود مش مهم على الموبايل: بيتشال عشان الباقي يدخل في الشاشة */
+  .hide-sm { display: none; }
+}
+
+/* ============================================================
+   8) اللابتوب
+   ============================================================ */
+@media (min-width: 900px) {
+  .app { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
+
+  .sidebar {
+    display: block;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    padding: 20px 12px;
+    background: var(--brand-deep);
+    border-left: 1px solid var(--gold-line);
+    overflow-y: auto;
+  }
+
+  .sidebar .mark {
+    width: 40px; height: 40px; font-size: 21px;
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+  }
+  .sidebar .brand-name { color: var(--on-brand); }
+
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 16px;
+  }
+
+  .side-group { margin-bottom: 14px; }
+
+  .side-group > span {
+    display: block;
+    font-size: 11px;
+    color: var(--on-brand);
+    opacity: .6;
+    letter-spacing: .4px;
+    padding: 0 10px 6px;
+  }
+
+  .side-link {
+    display: block;
+    width: 100%;
+    text-align: right;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--fs-base);
+    color: var(--on-brand);
+    padding: 10px 12px;
+    margin: 2px 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+
+  .side-link:hover { background: var(--gold-wash); }
+  .side-link.active {
+    background: var(--gold-wash-2);
+    color: var(--gold-soft);
+    font-weight: 700;
+  }
+
+  .main { padding: 0 24px 40px; }
+  .bottomnav { display: none; }
+  .topbar { padding: 18px 0 12px; }
+  .topbar-brand { display: none; }
+  .topbar-title { text-align: right; }
+  .topbar-title h1 { font-size: 22px; }
+
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid.two { grid-template-columns: 1fr 1fr; }
+  .card { padding: 16px 18px; }
+
+  .line-row {
+    grid-template-columns: minmax(0, 1.8fr) 92px 104px 116px 30px;
+    grid-template-areas: "name qty price sum del";
+  }
+
+  .line-row.buy {
+    grid-template-columns: minmax(0, 1.6fr) 92px 104px 92px 132px 116px 30px;
+    grid-template-areas: "name qty price sacks expiry sum del";
+  }
+}
+
+
+/* سطر اختيار: مربع اختيار وجنبه كلام */
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.check-line input { width: 18px; height: 18px; accent-color: var(--brand); }
+
+/* عنوان فرعي جوه الكارت (زي «البنود») */
+.card-sub {
+  margin: 14px 0 6px;
+  font-size: 11.5px;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+}
+
+/* شاشة تسجيل الدخول: من غير قايمة ولا شريط */
+body.auth-mode .sidebar,
+body.auth-mode .bottomnav,
+body.auth-mode .topbar { display: none; }
+
+body.auth-mode .app { display: block; }
+body.auth-mode .main { max-width: 420px; padding: 40px 16px; margin: 0 auto; }
+
+.login-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 26px 22px;
+}
+
+.login-card h2 { font-size: 20px; margin-bottom: 4px; }
+.login-card p { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+
+/* ============================================================
+   9) ورقة الفاتورة — شكل الورق الرسمي بتاع كريميزا
+
+   شريط عنابي فوق بإطار دهبي، واللوجو على الشمال،
+   وتحته البيانات والبنود والإجماليات والتوقيعات.
+
+   نفس الشكل بيطلع على الشاشة وفي الطباعة وفي الـ PDF،
+   عشان اللي تشوفه هو اللي يطلع من الطابعة.
+   ============================================================ */
+body.printing .sidebar,
+body.printing .bottomnav,
+body.printing .topbar { display: none; }
+
+body.printing .app { display: block; }
+body.printing .main { max-width: none; padding: 14px; }
+
+/* .view شبكة في باقي الشاشات، وده بيمنع الورقة إنها تاخد عرضها.
+   في وضع الطباعة بنخليه block عشان الورقة تاخد 780 وتتوسّط. */
+body.printing .view { display: block; }
+
+.print-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 780px;
+  margin: 0 auto 12px;
+}
+
+.print-sheet {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 0 18px;
+  overflow: hidden;
+  background: var(--card);
+  color: var(--ink);
+  border: 1.5px solid var(--gold);
+  border-radius: 4px;
+  box-shadow: 0 12px 30px rgba(29, 26, 28, .10);
+  font-size: 13.5px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* ---------- الشريط العنابي ---------- */
+.print-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 15px 22px;
+  background: var(--brand);
+  border-bottom: 3px double var(--gold);
+}
+
+.print-doc { text-align: right; line-height: 1.25; }
+.print-doc-ar { display: block; font-size: 22px; font-weight: 700; color: #fff; }
+.print-doc-en { display: block; font-size: 10px; letter-spacing: 3.6px; color: var(--gold); }
+
+.print-brand { display: flex; align-items: center; }
+
+/* بيت اللوجو: مربع أبيض بإطار دهبي رفيع، وبياخد أي مقاس لوجو */
+.print-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  background: var(--card);
+  border: 1px solid rgba(185, 138, 75, .55);
+  border-radius: 6px;
+}
+
+.print-logo { display: block; height: 54px; width: auto; }
+
+/* لو مفيش ملف لوجو خالص: اسم الشركة بالخط، دهبي على العنابي */
+.print-wordmark { display: none; text-align: center; line-height: 1.3; }
+.print-wordmark .wm-en {
+  display: block;
+  color: var(--gold);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 5px;
+}
+.print-wordmark .wm-ar {
+  display: block;
+  color: var(--gold);
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+.print-brand.logo-missing .print-wordmark { display: block; }
+
+/* ---------- بيانات الفاتورة ---------- */
+.print-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.7fr 1fr;
+  margin: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.meta-cell { padding: 11px 0; min-width: 0; }
+.meta-cell + .meta-cell { border-inline-start: 1px solid var(--line); padding-inline-start: 13px; }
+.meta-cell span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.meta-cell strong { display: block; font-size: 13.5px; font-weight: 700; }
+
+/* ---------- البنود ---------- */
+.print-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+
+.print-table th {
+  padding: 9px 10px;
+  background: var(--gold-soft);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  text-align: right;
+  border-top: 1px solid var(--gold);
+  border-bottom: 1px solid var(--gold);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.print-table td {
+  padding: 8px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.print-table tbody tr:last-child td { border-bottom: 1px solid var(--gold); }
+
+.c-idx { width: 34px; }
+.c-unit { width: 62px; }
+.c-qty { width: 76px; }
+.c-price { width: 96px; }
+.c-total { width: 108px; }
+.print-table th.c-idx, .print-table td:first-child { text-align: center; }
+
+/* ---------- الملاحظات والتوقيعات والإجماليات ---------- */
+.print-bottom {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 22px 0;
+}
+
+.print-side { flex: 1 1 auto; min-width: 0; }
+
+.print-label {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.print-notes {
+  min-height: 30px;
+  font-size: 13px;
+  color: var(--ink);
+  border-bottom: 1px dotted var(--gold-line);
+  padding-bottom: 6px;
+}
+
+.print-signs { display: flex; gap: 28px; margin-top: 30px; }
+.sign { flex: 1; }
+.sign span { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 18px; }
+.sign i { display: block; height: 1px; border-bottom: 1px solid var(--gold-line); }
+
+.print-totals { flex: 0 0 252px; }
+.print-totals .row-line { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.print-totals .row-line .k { font-size: 12.5px; color: var(--muted); }
+.print-totals .row-line .v { font-size: 13.5px; }
+.print-totals .row-line.strong .v { font-weight: 700; font-size: 14.5px; }
+.print-totals .row-line.total { border-top: 1.5px solid var(--brand); border-bottom: 0; margin-top: 2px; }
+.print-totals .row-line.total .k { color: var(--brand); font-weight: 700; }
+.print-totals .row-line.total .v { color: var(--brand); font-weight: 700; font-size: 15.5px; }
+
+/* ---------- التذييل ---------- */
+.print-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 22px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--gold);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.print-foot .foot-mark { color: var(--brand); font-weight: 700; letter-spacing: 2px; }
+
+/* ---------- الموبايل: الورقة تفضل مقروءة من غير ما تتقطع ---------- */
+@media (max-width: 560px) {
+  .print-band { padding: 12px 14px; gap: 10px; }
+  .print-doc-ar { font-size: 18px; }
+  .print-doc-en { font-size: 8.5px; letter-spacing: 2.4px; }
+  .print-plate { padding: 4px 7px; }
+  .print-logo { height: 42px; }
+
+  .print-meta { grid-template-columns: 1fr 1fr; margin: 0 14px; }
+  .meta-cell { padding: 9px 0; }
+  .meta-cell + .meta-cell { padding-inline-start: 10px; }
+
+  .print-table th { padding: 7px 5px; font-size: 10.5px; letter-spacing: 0; }
+  .print-table td { padding: 7px 5px; font-size: 12px; }
+  .c-idx { width: 26px; }
+  .c-unit { width: 44px; }
+  .c-qty { width: 48px; }
+  .c-price { width: 64px; }
+  .c-total { width: 76px; }
+
+  .print-bottom { flex-direction: column-reverse; gap: 14px; padding: 14px 14px 0; }
+  .print-totals { flex: 1 1 auto; width: 100%; }
+  .print-signs { gap: 18px; margin-top: 22px; }
+  .sign span { font-size: 11px; white-space: nowrap; }
+
+  .print-foot { margin: 16px 14px 0; font-size: 10.5px; }
+}
+
+/* ---------- الورق ---------- */
+@media print {
+  @page { size: A4; margin: 10mm; }
+
+  html, body { background: #fff !important; }
+
+  .print-bar, .toast, .sheet,
+  .sidebar, .bottomnav, .topbar { display: none !important; }
+
+  body.printing .app { display: block; }
+  body.printing .main { padding: 0; max-width: none; }
+
+  .view { display: block; }
+
+  /* الورقة بتاخد طول الصفحة، والتذييل بيتثبت تحت زي الورق المطبوع */
+  .print-sheet {
+    display: flex;
+    flex-direction: column;
+    min-height: 272mm;
+    max-width: none;
+    width: auto;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .print-foot { margin-top: auto; }
+
+  .print-table tr { break-inside: avoid; }
+  .print-bottom { break-inside: avoid; }
+}
+
+/* مبدّل الشركات في الشريط العلوي */
+.company-switch {
+  margin-inline-start: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--gold-line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--brand-deep);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 190px;
+}
+@media (max-width: 640px) {
+  .company-switch { max-width: 130px; font-size: 12px; padding: 6px 8px; }
+}
+
+/* ============================================================
+   10) اللمسات الفاخرة + طباعة أي شاشة
+   ============================================================ */
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--brand);
+  font-size: 16px;
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--gold-soft); border-color: var(--gold); }
+
+/* الورق المطبوع بيفضل أبيض ناصع زي ورق الشركة، مهما كانت ألوان الشاشة */
+.print-sheet { background: #fff; }
+
+/* ورقة طباعة الشاشة: بتغطي الشاشة كلها وقت المعاينة */
+.print-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: auto;
+  padding: 14px 14px 40px;
+  background: var(--bg);
+}
+body.sheet-open .app,
+body.sheet-open .bottomnav { display: none; }
+
+.print-section { margin: 0 22px 16px; }
+.print-section-title {
+  font-size: 14px;
+  color: var(--brand-deep);
+  padding-bottom: 6px;
+  margin: 14px 0 6px;
+  border-bottom: 1px solid var(--gold);
+}
+.print-section .print-table { width: 100%; border-collapse: collapse; }
+.print-section .print-table th {
+  background: var(--gold-soft);
+  color: var(--brand-deep);
+  font-size: 11.5px;
+  text-align: right;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--gold-line);
+}
+.print-section .print-table td {
+  font-size: 12.5px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.print-lines .row-line { border-bottom: 1px dotted var(--line); padding: 6px 0; }
+.print-lines .row-line .k { font-size: 12.5px; color: var(--muted); }
+.print-lines .row-line .v { font-size: 13.5px; }
+
+/* في الطباعة: الورقة تاخد الصفحة، والتذييل يتكرر تحت كل صفحة */
+@media print {
+  .print-overlay { position: static; padding: 0; background: #fff; overflow: visible; }
+  .print-sheet.running-foot .print-foot {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 6px 22px 0;
+    border-top: 1px solid var(--gold);
+    background: #fff;
+  }
+}
