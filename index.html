@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!--
+  index.html — نسخة المتصفح من نظام كريميزا.
+
+  نفس شاشات النسخة الكبيرة، بس من غير سيرفر: البيانات بتتحفظ في المتصفح
+  على الجهاز اللي فاتح الصفحة، وشغالة أوفلاين بعد أول فتحة.
+
+  الملف ده هيكل بس: كل الشغل في js/ و css/.
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#3F1019">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="كريميزا">
+  <title>كريميزا</title>
+  <link rel="icon" href="assets/favicon.svg">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <div class="app">
+
+    <!-- القايمة الجانبية: بتظهر على اللابتوب بس -->
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <span class="mark">C</span>
+          <span class="brand-name">كريميزا</span>
+        </div>
+        <div class="topbar-title">
+          <h1 id="screenTitle">اللوحة</h1>
+          <span class="topbar-date" id="todayLabel"></span>
+        </div>
+        <!-- مبدّل الشركات: بيتبني من /companies -->
+        <button id="printScreen" class="icon-btn" type="button"
+                title="اطبع الشاشة" aria-label="اطبع الشاشة">🖨</button>
+        <select id="companySwitch" class="company-switch" title="الشركة المفتوحة"></select>
+      </header>
+
+      <div class="view" id="view"></div>
+    </main>
+
+  </div>
+
+  <!-- شريط التنقل تحت: بيظهر على الموبايل بس -->
+  <nav class="bottomnav" id="bottomnav"></nav>
+
+  <!-- ورقة «المزيد» اللي بتفتح من شريط الموبايل -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <noscript>
+    <p style="padding:24px;text-align:center">الواجهة محتاجة الجافاسكريبت شغال في المتصفح.</p>
+  </noscript>
+
+  <!-- الترتيب مهم: api ثم ui، وبعدهم الشاشات، وفي الآخر app -->
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/screens/dashboard.js"></script>
+  <script src="js/screens/sale.js"></script>
+  <script src="js/screens/purchase.js"></script>
+  <script src="js/screens/warehouse.js"></script>
+  <script src="js/screens/invoices.js"></script>
+  <script src="js/screens/items.js"></script>
+  <script src="js/screens/people.js"></script>
+  <script src="js/screens/settings.js"></script>
+  <script src="js/screens/money.js"></script>
+  <script src="js/screens/reports.js"></script>
+  <script src="js/screens/print.js"></script>
+  <script src="js/app.js"></script>
+
+  <!-- أوفلاين: بنحفظ ملفات الواجهة بعد أول فتحة -->
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
