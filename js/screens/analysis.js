@@ -331,3 +331,157 @@ window.AnalysisTabs.rep = async function (state) {
     monthName(state.month)
   );
 };
+
+// ============================================================
+// مقارنة أسعار المشتريات من كل مورد
+// ============================================================
+window.AnalysisTabs.prices = async function (state) {
+  const data = await API.get('/analysis/supplier-prices', { flag_percent: state.priceFlag || 10 });
+  if (!state.priceFlag) state.priceFlag = data.flag_percent || 10;
+
+  setTimeout(() => drawPrices(state, data), 0);
+
+  return card('مقارنة أسعار المشتريات',
+    '<div id="pricesBox"></div>',
+    'سعر كل مورد جنب التاني لنفس الصنف'
+  );
+};
+
+function drawPrices(state, data) {
+  const box = document.getElementById('pricesBox');
+  if (!box) return;
+
+  const flag = Number(state.priceFlag) || 10;
+  const chosen = state.priceItem || '';
+
+  if (!data.items.length) {
+    box.innerHTML = notice('لسه مفيش فواتير شراء — سجّل شراء من موردين مختلفين عشان المقارنة تبان.', 'warn');
+    return;
+  }
+
+  // الفرق بيتحسب هنا، عشان تغيير النسبة يبان فورًا من غير ما نطلب البيانات تاني
+  const withGap = data.items.map(row => Object.assign({}, row, {
+    has_gap: row.suppliers_count > 1 && row.spread_percent >= flag - 0.0001,
+  }));
+  const gaps = withGap.filter(row => row.has_gap);
+
+  const picker =
+    '<div class="form-grid">' +
+      field('وريني', '<select name="priceView">' +
+        '<option value="gaps"' + (state.priceView === 'all' ? '' : ' selected') + '>اللي فيه فرق يستاهل</option>' +
+        '<option value="all"' + (state.priceView === 'all' ? ' selected' : '') + '>كل الأصناف</option>' +
+        '</select>') +
+      field('الفرق يستاهل لو', '<select name="priceFlag">' +
+        [5, 10, 15, 20].map(n =>
+          '<option value="' + n + '"' + (Number(flag) === n ? ' selected' : '') + '>' +
+          n + '% أو أكتر</option>').join('') +
+        '</select>') +
+    '</div>' +
+    '<div class="card-foot" style="justify-content:flex-start">' +
+      '<button type="button" class="btn small ghost" id="pricesPrint">اطبع المقارنة</button>' +
+    '</div>';
+
+  const shown = state.priceView === 'all' ? withGap : gaps;
+
+  const overviewRows = shown.map(row => {
+    const cheap = row.cheapest;
+    const pricey = row.priciest;
+    return [
+      '<span class="tag grey">' + esc(row.code) + '</span>',
+      esc(row.name),
+      String(row.suppliers_count),
+      cheap ? '<strong>' + num(cheap.last_price) + '</strong> ' +
+        '<span class="muted">' + esc(cheap.name) + '</span>' : '<span class="muted">—</span>',
+      pricey ? num(pricey.last_price) + ' <span class="muted">' + esc(pricey.name) + '</span>' : '<span class="muted">—</span>',
+      row.has_gap ? '<span class="num pos">' + num(row.spread_percent) + ' %</span>' : '<span class="muted">—</span>',
+    ];
+  });
+
+  const overview = card('كل الأصناف',
+    table(['الكود', 'الصنف', 'موردين', 'أرخص مورد', 'أغلى مورد', 'الفرق'], overviewRows, {
+      empty: state.priceView === 'all'
+        ? 'مفيش مشتريات مسجلة لسه'
+        : 'مفيش صنف فيه فرق ' + flag + '% أو أكتر — الأسعار قريبة من بعضها',
+      hideOnPhone: [2, 4],
+    }),
+    shown.length + ' صنف · الفرق محسوب على آخر سعر لكل مورد'
+  );
+
+  // تفاصيل صنف واحد: كل مورد وسعره
+  const options_ = data.items.map(row => ({ value: row.code, label: row.code + ' — ' + row.name }));
+  const selected = data.items.find(row => row.code === chosen) || gaps[0] || data.items[0];
+
+  const detailRows = selected.suppliers.map((row, index) => {
+    const cheapest = index === 0 && selected.suppliers_count > 1;
+    return [
+      '<span class="tag grey">' + esc(row.code) + '</span>',
+      esc(row.name) + (cheapest ? ' <span class="tag">الأرخص</span>' : ''),
+      '<strong>' + num(row.last_price) + '</strong>',
+      row.last_date ? '<span class="num">' + esc(row.last_date) + '</span>' : '<span class="muted">—</span>',
+      num(row.min_price),
+      num(row.avg_price),
+      String(row.invoices),
+    ];
+  });
+
+  const detail = card('تفاصيل صنف',
+    '<div class="form-grid">' +
+      field('الصنف', '<select name="priceItem">' + options(options_, selected.code) + '</select>') +
+    '</div>' +
+    '<div class="rows" style="margin:12px 0 4px">' +
+      line('عدد الموردين', String(selected.suppliers_count)) +
+      (selected.cheapest
+        ? line('أرخص مورد دلوقتي', esc(selected.cheapest.name) + ' — ' + num(selected.cheapest.last_price))
+        : '') +
+      (selected.priciest
+        ? line('أغلى مورد', esc(selected.priciest.name) + ' — ' + num(selected.priciest.last_price))
+        : '') +
+      (selected.suppliers_count > 1
+        ? line('الفرق بين الأرخص والأغلى',
+          num(selected.spread) + ' (' + num(selected.spread_percent) + ' %)',
+          selected.has_gap ? 'total' : '')
+        : '') +
+    '</div>' +
+    table(['الكود', 'المورد', 'آخر سعر', 'تاريخ آخر شراء', 'أقل سعر', 'متوسط السعر', 'فواتير'], detailRows, {
+      empty: 'مفيش مشتريات للصنف ده',
+      hideOnPhone: [5, 6],
+    }) +
+    '<p class="muted" style="font-size:12.5px;margin-top:8px">' +
+      'الأسعار كلها لسعر الوحدة الأساسية للصنف (' + esc(selected.unit || 'كجم') + ')، ' +
+      'ومش محسوب فيها النقل والتغليف.</p>',
+    selected.code
+  );
+
+  box.innerHTML = picker + overview + detail;
+
+  const view = box.querySelector('[name="priceView"]');
+  if (view) {
+    view.addEventListener('change', () => {
+      state.priceView = view.value;
+      drawPrices(state, data);
+    });
+  }
+
+  const flagSelect = box.querySelector('[name="priceFlag"]');
+  if (flagSelect) {
+    flagSelect.addEventListener('change', () => {
+      state.priceFlag = Number(flagSelect.value) || 10;
+      drawPrices(state, data);
+    });
+  }
+
+  const itemSelect = box.querySelector('[name="priceItem"]');
+  if (itemSelect) {
+    itemSelect.addEventListener('change', () => {
+      state.priceItem = itemSelect.value;
+      drawPrices(state, data);
+    });
+  }
+
+  const print = box.querySelector('#pricesPrint');
+  if (print) {
+    print.addEventListener('click', () => {
+      if (window.Print && window.Print.screen) window.Print.screen();
+    });
+  }
+}

@@ -26,6 +26,7 @@ window.Screens.reports = {
         '<button data-tab="day">اليوم</button>' +
         '<button data-tab="balances">الأرصدة</button>' +
         '<button data-tab="stock">قيمة المخزن</button>' +
+        '<button data-tab="prices">أسعار الموردين</button>' +
         '<button data-tab="item">ربح صنف</button>' +
         '<button data-tab="customer">ربح عميل</button>' +
         '<button data-tab="statement">كشف حساب</button>' +

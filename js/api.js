@@ -1690,6 +1690,108 @@ function supplierStatement(code) {
   };
 }
 
+function supplierPriceComparison(options) {
+  const db = load();
+  const flagPercent = toNum((options && options.flag_percent) || 10) || 10;
+
+  // بنجمع كل سطر شراء: الصنف + المورد + السعر (سعر الوحدة الأساسية)
+  const byItem = {};
+
+  for (const line of db.purchase_lines) {
+    const purchase = db.purchases.find(row => row.id === line.purchase_id);
+    if (!purchase) continue;
+    const item = db.items.find(row => row.id === line.item_id);
+    if (!item) continue;
+    const supplier = db.suppliers.find(row => row.id === purchase.supplier_id);
+    if (!supplier) continue;
+
+    const price = toNum(line.unit_price);
+    const qty = toNum(line.qty);
+    if (price <= 0) continue;
+
+    const entry = byItem[item.id] || (byItem[item.id] = { item: item, suppliers: {} });
+    const row = entry.suppliers[supplier.id] || (entry.suppliers[supplier.id] = {
+      code: supplier.code,
+      name: supplier.name,
+      invoices: 0,
+      qty: 0,
+      value: 0,
+      min_price: price,
+      max_price: price,
+      last_price: price,
+      last_date: purchase.date,
+    });
+
+    row.invoices += 1;
+    row.qty = r3(row.qty + qty);
+    row.value = r2(row.value + price * qty);
+    if (price < row.min_price) row.min_price = price;
+    if (price > row.max_price) row.max_price = price;
+    if (purchase.date >= row.last_date) {
+      row.last_date = purchase.date;
+      row.last_price = price;
+    }
+  }
+
+  const items = [];
+
+  for (const id in byItem) {
+    const entry = byItem[id];
+    const suppliers = Object.keys(entry.suppliers)
+      .map(key => {
+        const row = entry.suppliers[key];
+        return {
+          code: row.code,
+          name: row.name,
+          invoices: row.invoices,
+          qty: r3(row.qty),
+          last_price: r2(row.last_price),
+          last_date: row.last_date,
+          min_price: r2(row.min_price),
+          max_price: r2(row.max_price),
+          avg_price: row.qty ? r2(row.value / row.qty) : r2(row.last_price),
+        };
+      })
+      .sort((a, b) => (a.last_price === b.last_price ? a.name.localeCompare(b.name) : a.last_price - b.last_price));
+
+    const cheapest = suppliers[0] || null;
+    const priciest = suppliers.length > 1 ? suppliers[suppliers.length - 1] : null;
+    const spread = cheapest && priciest ? r2(priciest.last_price - cheapest.last_price) : 0;
+    const spreadPercent = cheapest && cheapest.last_price > 0
+      ? r2(spread / cheapest.last_price * 100)
+      : 0;
+
+    items.push({
+      code: entry.item.code,
+      name: entry.item.name,
+      unit: entry.item.unit,
+      suppliers: suppliers,
+      suppliers_count: suppliers.length,
+      cheapest: cheapest,
+      priciest: priciest,
+      spread: spread,
+      spread_percent: spreadPercent,
+      flagged: suppliers.length > 1 && spreadPercent >= flagPercent - 0.0001,
+    });
+  }
+
+  items.sort((a, b) => {
+    if (a.flagged !== b.flagged) return a.flagged ? -1 : 1;
+    return String(a.name).localeCompare(String(b.name));
+  });
+
+  const flagged = items.filter(row => row.flagged);
+
+  return {
+    flag_percent: flagPercent,
+    items: items,
+    flagged_count: flagged.length,
+    items_count: items.length,
+    suppliers_count: db.suppliers.length,
+    max_spread_percent: items.reduce((max, row) => (row.spread_percent > max ? row.spread_percent : max), 0),
+  };
+}
+
 function agedDebts(asOf) {
   const db = load();
   const stampDate = String(asOf || todayISO());
@@ -2798,6 +2900,7 @@ const ROUTES = {
   'GET /analysis/statement': q => customerStatement(q.customer),
   'GET /analysis/supplier-statement': q => supplierStatement(q.supplier),
   'GET /analysis/aged-debts': q => agedDebts(q.as_of),
+  'GET /analysis/supplier-prices': q => supplierPriceComparison({ flag_percent: q.flag_percent }),
   'GET /analysis/profit-by-item': q => profitByItem.apply(null, analysisRange(q.month || '')),
   'GET /analysis/profit-by-customer': q => profitByCustomer.apply(null, analysisRange(q.month || '')),
   'GET /analysis/sales-by-rep': q => salesByRep.apply(null, analysisRange(q.month || '')),
