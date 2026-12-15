@@ -101,13 +101,22 @@ window.Screens.settings = {
         '</div>'
       ) +
       card(
-        'تثبيت على الشاشة الرئيسية',
+        'التطبيق على الموبايل',
         '<div class="rows">' +
-          line('آيفون', 'افتح اللينك في Safari ← زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»') +
-          line('أندرويد', 'افتح اللينك في Chrome ← القايمة (⋮) ← «إضافة إلى الشاشة الرئيسية»') +
+          line('الحالة', '<span id="installState">بنتأكد…</span>') +
+          line('نسخة النظام', esc(window.CremizaPWA ? window.CremizaPWA.version : '—')) +
         '</div>' +
-        '<p class="muted" style="font-size:12.5px;margin-top:8px">' +
-          'بعد أول فتحة والنت شغال، البرنامج بيفضل شغال أوفلاين من الأيقونة.</p>'
+        '<div class="card-foot">' +
+          '<button class="btn" id="installButton" type="button">ثبّت التطبيق</button>' +
+          '<button class="btn small ghost" id="updateButton" type="button">شوف لو فيه تحديث</button>' +
+        '</div>' +
+        '<p class="muted" style="font-size:12.5px;margin-top:10px">' +
+          'لو الزرار مش عارض نافذة التثبيت، اعملها من قايمة المتصفح: ' +
+          'آيفون Safari ← زرار المشاركة ← «إضافة إلى الشاشة الرئيسية» · ' +
+          'أندرويد Chrome ← ⋮ ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>' +
+        '<p class="muted" style="font-size:12.5px;margin-top:6px">' +
+          'بعد أول فتحة والنت شغال، البرنامج بيفتح أوفلاين من الأيقونة، ' +
+          'والبيانات اللي على الجهاز مبتتمسحش مع التحديث.</p>'
       ) +
       card(
         'امسح كل حاجة',
@@ -151,6 +160,69 @@ window.Screens.settings = {
         toast(error.message, 'bad');
       }
     });
+
+    // ---------- التثبيت والتحديث ----------
+    const installButton = view.querySelector('#installButton');
+    const updateButton = view.querySelector('#updateButton');
+    const installState = view.querySelector('#installState');
+    const pwa = window.CremizaPWA;
+
+    function paintInstall() {
+      if (!installState) return;
+      if (pwa && pwa.installed()) {
+        installState.innerHTML = '<span class="num pos">متثبت على الشاشة</span>';
+        if (installButton) installButton.disabled = true;
+        return;
+      }
+      if (pwa && pwa.canInstall()) {
+        installState.innerHTML = '<span class="num pos">جاهز للتثبيت</span>';
+        if (installButton) installButton.disabled = false;
+        return;
+      }
+      installState.innerHTML = '<span class="muted">مفتوح في المتصفح — التثبيت من قايمة المتصفح</span>';
+      if (installButton) installButton.disabled = false;
+    }
+
+    paintInstall();
+    if (pwa && pwa.watch) {
+      const stop = pwa.watch(paintInstall);
+      window.addEventListener('hashchange', stop, { once: true });
+    }
+
+    if (installButton) {
+      installButton.addEventListener('click', async () => {
+        if (!pwa) {
+          toast('التثبيت بيتعمل من قايمة المتصفح', 'warn');
+          return;
+        }
+        if (pwa.installed()) {
+          toast('التطبيق متثبت خلاص على الشاشة');
+          return;
+        }
+        const result = await pwa.install();
+        if (result.ok) toast('اتثبت — هتلاقي الأيقونة على الشاشة الرئيسية');
+        else if (result.reason === 'unavailable') {
+          toast('المتصفح مش عارض نافذة التثبيت دلوقتي — استعمل قايمة المتصفح (⋮ ← إضافة إلى الشاشة الرئيسية)', 'warn');
+        } else if (result.reason === 'dismissed') {
+          toast('التثبيت اتقفل — تقدر تجربه تاني في أي وقت', 'warn');
+        }
+        paintInstall();
+      });
+    }
+
+    if (updateButton) {
+      updateButton.addEventListener('click', async () => {
+        if (!pwa) return;
+        updateButton.disabled = true;
+        updateButton.textContent = 'بيدور…';
+        const result = await pwa.checkForUpdate();
+        updateButton.disabled = false;
+        updateButton.textContent = 'شوف لو فيه تحديث';
+        if (result.waiting) toast('فيه تحديث نازل — دوس «حدّث دلوقتي» في الشريط اللي فوق');
+        else if (result.ok) toast('إنت على أحدث نسخة');
+        else toast('مش قادر يفحص التحديث دلوقتي — اتأكد من النت', 'warn');
+      });
+    }
 
     // ---------- تصدير ----------
     view.querySelector('#exportButton').addEventListener('click', () => {

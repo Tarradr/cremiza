@@ -1635,6 +1635,61 @@ function customerStatement(code) {
   };
 }
 
+function supplierStatement(code) {
+  const db = load();
+  const supplier = db.suppliers.find(row => row.code === String(code || ''));
+  if (!supplier) fail('مفيش مورد بالكود «' + code + '»');
+
+  // نفس منطق كشف العميل بس بالمقلوب:
+  // الرصيد = اللي اتحسب علينا (دائن) − اللي دفعناه (مدين)
+  const movements = [];
+  movements.push({
+    date: '', document: '—', kind: 'رصيد افتتاحي',
+    debit: 0, credit: r2(supplier.opening_balance), order: 0,
+  });
+
+  for (const purchase of db.purchases) {
+    if (purchase.supplier_id !== supplier.id) continue;
+    movements.push({
+      date: purchase.date, document: purchase.number, kind: 'فاتورة شراء',
+      debit: r2(purchase.paid_amount), credit: r2(purchase.total), order: purchase.id * 10,
+    });
+  }
+  for (const row of db.supplier_payments) {
+    if (row.supplier_id !== supplier.id) continue;
+    movements.push({
+      date: row.date, document: '—', kind: 'سداد للمورد',
+      debit: r2(row.amount), credit: 0, order: row.id * 10 + 1,
+    });
+  }
+  for (const doc of db.purchase_returns) {
+    if (doc.supplier_id !== supplier.id) continue;
+    movements.push({
+      date: doc.date, document: doc.number, kind: 'مرتجع شراء',
+      debit: r2(doc.total), credit: r2(doc.received_amount), order: doc.id * 10 + 2,
+    });
+  }
+
+  movements.sort((a, b) => (a.date === b.date ? a.order - b.order : (a.date < b.date ? -1 : 1)));
+
+  let running = 0;
+  const rows = [];
+  for (const row of movements) {
+    running = r2(running + row.credit - row.debit);
+    rows.push({
+      date: row.date, document: row.document, kind: row.kind,
+      debit: row.debit, credit: row.credit, balance: running,
+    });
+  }
+
+  return {
+    supplier_code: supplier.code,
+    supplier_name: supplier.name,
+    rows: rows,
+    closing_balance: r2(running),
+  };
+}
+
 function agedDebts(asOf) {
   const db = load();
   const stampDate = String(asOf || todayISO());
@@ -2741,6 +2796,7 @@ const ROUTES = {
   'POST /transfers': body => transferMoney(body),
 
   'GET /analysis/statement': q => customerStatement(q.customer),
+  'GET /analysis/supplier-statement': q => supplierStatement(q.supplier),
   'GET /analysis/aged-debts': q => agedDebts(q.as_of),
   'GET /analysis/profit-by-item': q => profitByItem.apply(null, analysisRange(q.month || '')),
   'GET /analysis/profit-by-customer': q => profitByCustomer.apply(null, analysisRange(q.month || '')),

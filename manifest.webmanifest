@@ -1,26 +1,70 @@
 {
-  "name": "كريميزا — نظام الشغل",
+  "id": "/cremiza/",
+  "name": "كريميزا — المخزن والمبيعات والحسابات",
   "short_name": "كريميزا",
-  "description": "نظام كريميزا: بيع وشراء ومخزن ولوحة — شغال من المتصفح من غير سيرفر.",
+  "description": "نظام كريميزا: مخزن ومبيعات ومشتريات وموردين ومصاريف وخزنة وأرباح — شغال من المتصفح من غير سيرفر.",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "./index.html",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#F8F4EE",
   "theme_color": "#3F1019",
+  "categories": ["business", "productivity", "finance"],
   "icons": [
     {
-      "src": "assets/icon-180.png",
-      "sizes": "180x180",
-      "type": "image/png"
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "assets/icon-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "assets/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "فاتورة بيع",
+      "short_name": "بيع",
+      "url": "./?source=pwa#/sale"
+    },
+    {
+      "name": "فاتورة شراء",
+      "short_name": "شراء",
+      "url": "./?source=pwa#/purchase"
+    },
+    {
+      "name": "المخزن",
+      "short_name": "المخزن",
+      "url": "./?source=pwa#/warehouse"
+    },
+    {
+      "name": "التحصيل والفلوس",
+      "short_name": "الفلوس",
+      "url": "./?source=pwa#/money"
     }
   ]
 }
