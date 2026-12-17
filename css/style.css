@@ -1005,3 +1005,45 @@ body.sheet-open .bottomnav { display: none; }
 @media (min-width: 900px) {
   .pwa-banner { bottom: 18px; }
 }
+
+/* ============================================================
+   10) مقارنة أسعار الموردين جوه فاتورة الشراء
+   ============================================================ */
+.line-row.buy {
+  grid-template-areas:
+    "name name"
+    "qty price"
+    "sacks expiry"
+    "cmp cmp"
+    "sum del";
+}
+.line-row.buy .f-compare { grid-area: cmp; }
+
+.price-compare {
+  border: 1px dashed var(--gold-line);
+  border-radius: 10px;
+  background: var(--gold-wash);
+  padding: 7px 9px;
+  font-size: 12px;
+}
+.price-compare[hidden] { display: none; }
+.price-compare .pc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  color: var(--brand-deep);
+  line-height: 1.5;
+}
+.price-compare .pc-title { color: var(--muted); font-size: 11.5px; }
+.price-compare .pc-caret { margin-inline-start: auto; color: var(--muted); font-size: 10px; }
+.price-compare .pc-body { display: none; margin-top: 8px; }
+.price-compare.open .pc-body { display: block; }
+.price-compare .pc-body .table-wrap { background: var(--card); border-radius: 8px; }
+.price-compare .pc-body table.table { font-size: 11.5px; }
+.price-compare .pc-body table.table th,
+.price-compare .pc-body table.table td { padding: 6px 6px; }
+.price-compare .pc-best { color: var(--ok); font-weight: 700; }
+.price-compare .pc-warn { color: var(--bad); font-weight: 700; font-size: 11.5px; }
+.price-compare .pc-buy { width: 100%; }

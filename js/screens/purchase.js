@@ -37,6 +37,19 @@ window.Screens.purchase = {
     const itemByCode = {};
     for (const item of items) itemByCode[item.code] = item;
 
+    // أسعار الموردين لكل صنف: بنجيبها مرة واحدة لكل صنف ونحتفظ بيها
+    const priceCache = {};
+    async function pricesFor(code) {
+      if (!code) return null;
+      if (priceCache[code]) return priceCache[code];
+      try {
+        priceCache[code] = await API.get('/analysis/item-prices', { item: code });
+      } catch (error) {
+        priceCache[code] = { suppliers: [] };
+      }
+      return priceCache[code];
+    }
+
     // رصيد كل مورد (اللي ليه عليك)
     const balancesByCode = {};
     for (const row of balances.suppliers) balancesByCode[row.code] = row.balance;
@@ -135,6 +148,9 @@ window.Screens.purchase = {
           '<div class="line-sum num">0.00</div>' +
           '<span class="line-hint"></span>' +
         '</div>' +
+        '<div class="field f-compare">' +
+          '<div class="price-compare" hidden></div>' +
+        '</div>' +
         '<button type="button" class="icon-btn f-del" title="امسح البند">×</button>';
 
       linesBox.appendChild(row);
@@ -158,10 +174,112 @@ window.Screens.purchase = {
       itemSelect.addEventListener('change', () => {
         syncUnits();
         recalc();
+        updateCompare(row);
       });
-      unitSelect.addEventListener('change', recalc);
-      row.querySelectorAll('input').forEach(input => input.addEventListener('input', recalc));
+      unitSelect.addEventListener('change', () => {
+        recalc();
+        updateCompare(row);
+      });
+      row.querySelectorAll('input').forEach(input => input.addEventListener('input', () => {
+        recalc();
+        updateCompare(row);
+      }));
       recalc();
+      updateCompare(row);
+    }
+
+    // ---------- مقارنة الأسعار قبل الشراء ----------
+    // سطر صغير تحت البند: أرخص مورد سجّل سعر للصنف ده.
+    // لو دوست عليه بيتفتح جدول بكل الموردين، ومعه زرار «اشتري من الأرخص».
+    async function updateCompare(row) {
+      const box = row.querySelector('.price-compare');
+      if (!box) return;
+
+      const code = row.querySelector('.item-select').value;
+      const price = Number(row.querySelector('.price-in').value) || 0;
+
+      if (!code) {
+        box.hidden = true;
+        box.innerHTML = '';
+        box.dataset.open = '';
+        return;
+      }
+
+      const data = await pricesFor(code);
+      const list = (data && data.suppliers) || [];
+
+      if (!list.length) {
+        box.hidden = true;
+        box.innerHTML = '';
+        return;
+      }
+
+      const cheapest = list[0];
+      const unit = (data && data.unit) || '';
+      const overPercent = price > 0 && cheapest.last_price > 0
+        ? (price - cheapest.last_price) / cheapest.last_price * 100
+        : 0;
+      const tooHigh = overPercent >= 5 - 0.0001;
+      const isOpen = box.dataset.open === '1';
+
+      const supplierRows = list.map((supplier, index) => [
+        esc(supplier.name) + (index === 0 && list.length > 1 ? ' <span class="tag">الأرخص</span>' : ''),
+        '<span class="' + (index === 0 ? 'pc-best' : '') + '">' + num(supplier.last_price) + '</span>',
+        supplier.last_date ? '<span class="num">' + esc(supplier.last_date) + '</span>' : '<span class="muted">—</span>',
+        num(supplier.avg_price),
+      ]);
+
+      box.hidden = false;
+      box.classList.toggle('open', isOpen);
+      box.innerHTML =
+        '<div class="pc-head">' +
+          '<span class="pc-title">' + (list.length > 1
+            ? list.length + ' موردين سجّلوا سعر للصنف'
+            : 'مورد واحد سجّل سعر') + '</span>' +
+          '<span class="pc-best">أرخص: ' + esc(cheapest.name) + ' — ' + money(cheapest.last_price) +
+            (unit ? ' / ' + esc(unit) : '') + '</span>' +
+          '<span class="pc-caret">' + (isOpen ? '▲' : '▼') + '</span>' +
+        '</div>' +
+        (tooHigh
+          ? '<div class="pc-warn" style="margin-top:5px">' +
+              'السعر اللي بيكتبه أعلى من أرخص مورد بـ ' + money(overPercent) + '% — ' +
+              'أرخص سعر مسجل ' + money(cheapest.last_price) + ' عند ' + esc(cheapest.name) +
+            '</div>'
+          : '') +
+        '<div class="pc-body">' +
+          table(['المورد', 'آخر سعر', 'تاريخ آخر شراء', 'متوسط السعر'], supplierRows, {
+            hideOnPhone: [3],
+          }) +
+          (form.supplier.value === cheapest.code
+            ? '<div class="muted" style="font-size:11.5px;margin-top:6px">المورد المختار في الفاتورة هو الأرخص بالفعل.</div>'
+            : '<div class="card-foot" style="margin-top:8px">' +
+                '<button type="button" class="btn small pc-buy">اشتري من الأرخص (' + esc(cheapest.name) + ')</button>' +
+              '</div>') +
+        '</div>';
+
+      const head = box.querySelector('.pc-head');
+      if (head) {
+        head.addEventListener('click', () => {
+          box.dataset.open = box.dataset.open === '1' ? '' : '1';
+          updateCompare(row);
+        });
+      }
+
+      const buy = box.querySelector('.pc-buy');
+      if (buy) {
+        buy.addEventListener('click', event => {
+          event.stopPropagation();
+          const exists = suppliers.some(supplier => supplier.code === cheapest.code);
+          if (!exists) {
+            toast('المورد «' + cheapest.name + '» مش في القايمة', 'warn');
+            return;
+          }
+          form.supplier.value = cheapest.code;
+          recalc();
+          updateCompare(row);
+          toast('المورد اتغيّر لـ ' + cheapest.name + ' — أرخص سعر ' + money(cheapest.last_price));
+        });
+      }
     }
 
     // ---------- الحساب ----------
@@ -292,6 +410,8 @@ window.Screens.purchase = {
 
         form.reset();
         form.date.value = today();
+        // الأسعار اتغيّرت بعد الفاتورة دي، فبنمسح الكاش عشان المقارنة تبقى محدّثة
+        for (const key in priceCache) delete priceCache[key];
         linesBox.innerHTML = '';
         addLine();
         recalc();

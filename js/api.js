@@ -1792,6 +1792,29 @@ function supplierPriceComparison(options) {
   };
 }
 
+function itemPrices(code) {
+  const wanted = String(code || '').trim().toUpperCase();
+  const comparison = supplierPriceComparison({ flag_percent: 5 });
+  const item = comparison.items.find(row => row.code === wanted);
+
+  if (!item) {
+    return {
+      code: wanted, name: '', unit: '',
+      suppliers: [], cheapest: null, suppliers_count: 0, spread_percent: 0,
+    };
+  }
+
+  return {
+    code: item.code,
+    name: item.name,
+    unit: item.unit,
+    suppliers: item.suppliers,
+    cheapest: item.cheapest,
+    suppliers_count: item.suppliers_count,
+    spread_percent: item.spread_percent,
+  };
+}
+
 function agedDebts(asOf) {
   const db = load();
   const stampDate = String(asOf || todayISO());
@@ -2901,6 +2924,7 @@ const ROUTES = {
   'GET /analysis/supplier-statement': q => supplierStatement(q.supplier),
   'GET /analysis/aged-debts': q => agedDebts(q.as_of),
   'GET /analysis/supplier-prices': q => supplierPriceComparison({ flag_percent: q.flag_percent }),
+  'GET /analysis/item-prices': q => itemPrices(q.item),
   'GET /analysis/profit-by-item': q => profitByItem.apply(null, analysisRange(q.month || '')),
   'GET /analysis/profit-by-customer': q => profitByCustomer.apply(null, analysisRange(q.month || '')),
   'GET /analysis/sales-by-rep': q => salesByRep.apply(null, analysisRange(q.month || '')),
