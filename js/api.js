@@ -2021,6 +2021,7 @@ function exportData(kind) {
     sale_returns: db.sale_returns,
     purchase_returns: db.purchase_returns,
     batches: db.batches,
+    supplier_quotes: db.supplier_quotes || [],
     payment_accounts: db.payment_accounts,
     settings: db.settings,
   };

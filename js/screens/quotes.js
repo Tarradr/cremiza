@@ -179,7 +179,7 @@ window.Screens.quotes = {
             quote.shipping_known ? num(quote.shipping) : '<span class="muted">غير معروف</span>',
             isCurrent
               ? '<span class="tag ok">داخل المقارنة</span>'
-              : '<span class="tag grey">سجل — الأحدث بياخد مكانه</span>',
+              : '<span class="tag grey">سجل</span>',
             '<button class="btn small ghost" data-del="' + quote.id + '">حذف</button>',
           ],
         };
@@ -192,7 +192,8 @@ window.Screens.quotes = {
           hideOnPhone: [4, 5],
           empty: 'لسه مفيش عروض مسجلة — سجل أول عرض من الفورم فوق',
         }) +
-        notice('العرض اللي عدى 30 يوم بيتعلم «قديم» — لسه بيدخل المقارنة، بس راجعه قبل ما تشتري عليه.' +
+        notice('الأحدث لكل مورد وصنف هو اللي داخل المقارنة، والقديم بيفضل هنا في السجل. ' +
+          'والعرض اللي عدى 30 يوم بيتعلم «قديم» — لسه بيدخل المقارنة، بس راجعه قبل ما تشتري عليه.' +
           (staleCount ? ' عندك ' + staleCount + ' عرض قديم.' : ''), staleCount ? 'warn' : '') +
         '<div class="card-foot"><button class="btn" data-go="decide">روح «قرّر شراءك»</button></div>',
         quotes.length + ' عرض مسجل'
