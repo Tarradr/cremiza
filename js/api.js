@@ -1918,24 +1918,6 @@ function importInvoices(body) {
   const sameNumber = (list, number) => list.some(row =>
     String(row.number || '').trim().toLowerCase() === String(number || '').trim().toLowerCase());
 
-  for (const row of sales) {
-    const number = String((row && row.number) || '').trim();
-    if (!number) {
-      out.sales.rejected.push({ number: '', reason: 'من غير رقم فاتورة' });
-      continue;
-    }
-    if (sameNumber(load().sales, number)) {
-      out.sales.rejected.push({ number: number, reason: 'رقم الفاتورة موجود بالفعل' });
-      continue;
-    }
-    try {
-      const saved = createSale(row);
-      out.sales.added.push({ number: saved.number, total: saved.total });
-    } catch (error) {
-      out.sales.rejected.push({ number: number, reason: error.message || String(error) });
-    }
-  }
-
   for (const row of purchases) {
     const number = String((row && row.number) || '').trim();
     if (!number) {
@@ -1951,6 +1933,24 @@ function importInvoices(body) {
       out.purchases.added.push({ number: saved.number, total: saved.total });
     } catch (error) {
       out.purchases.rejected.push({ number: number, reason: error.message || String(error) });
+    }
+  }
+
+  for (const row of sales) {
+    const number = String((row && row.number) || '').trim();
+    if (!number) {
+      out.sales.rejected.push({ number: '', reason: 'من غير رقم فاتورة' });
+      continue;
+    }
+    if (sameNumber(load().sales, number)) {
+      out.sales.rejected.push({ number: number, reason: 'رقم الفاتورة موجود بالفعل' });
+      continue;
+    }
+    try {
+      const saved = createSale(row);
+      out.sales.added.push({ number: saved.number, total: saved.total });
+    } catch (error) {
+      out.sales.rejected.push({ number: number, reason: error.message || String(error) });
     }
   }
 
