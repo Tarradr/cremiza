@@ -1,12 +1,15 @@
 /*
-  decide.js — «قرّر شراءك»: مقارنة الموردين قبل أي عملية شراء.
+  decide.js — «قرّر شراءك»: مقارنة عروض الموردين قبل الشراء.
 
-  بتختار الأصناف اللي محتاجها والكمية، فتشوف:
-    أرخص مورد لكل صنف وسعره، وأغلى مورد، والفرق بالنسبة المئوية، وآخر شراء.
-    وإجمالي التكلفة لو اشتريت كل صنف من أرخص مورد، وكام توفّر عن الأغلى.
-    وتجميع حسب المورد: لو هتشتري كل حاجة من مورد واحد، التكلفة كام.
+  الفكرة: المقارنة بالتكلفة النهائية للكمية اللي محتاجها، مش بأرخص سعر كيلو.
+      التكلفة = (عدد العبوات × سعر العبوة) + الشحن
+  وعدد العبوات = أكبر من (الكمية المطلوبة ÷ حجم العبوة) وأقل عدد عبوات للمورد.
 
-  وفي الآخر زرار «فاتورة» جنب كل مورد بيفتح فاتورة شراء جاهزة بالبنود والأسعار.
+  الشحن اللي مش مسجل على الفاتورة بيتعلّم «شحن غير معروف» وبيتشال من الترتيب،
+  ويقدر المستخدم يكتبه بإيده فيدخل المقارنة.
+
+  الصفحة بتجهّز مسودة فاتورة شراء بس — مفيش أي حفظ ولا مخزون ولا خزنة
+  غير لما يفتح الفاتورة ويحفظها بنفسه.
 */
 
 window.Screens = window.Screens || {};
@@ -15,20 +18,35 @@ window.Screens.decide = {
   title: 'قرّر شراءك',
 
   async render(view) {
-    const data = await API.get('/analysis/supplier-prices', { flag_percent: 5 });
-    const items = data.items;
+    const [offersData, items] = await Promise.all([
+      API.get('/analysis/offers'),
+      API.get('/items'),
+    ]);
 
-    if (!items.length) {
+    const offers = (offersData.offers || []).slice();
+    const itemByCode = {};
+    for (const item of items) itemByCode[item.code] = item;
+
+    const chosen = window.Screens.decide.chosen || (window.Screens.decide.chosen = {});
+    const shippingEdits = window.Screens.decide.shipping || (window.Screens.decide.shipping = {});
+    const minPacks = window.Screens.decide.minPacks || (window.Screens.decide.minPacks = {});
+    const state = { search: '' };
+
+    if (!offers.length) {
       view.innerHTML = card('قرّر شراءك', notice(
-        'لسه مفيش مشتريات مسجلة، فمفيش أسعار موردين أقارن بيها. ' +
+        'لسه مفيش فواتير شراء مسجلة، فمفيش عروض موردين أقارن بيها. ' +
         'سجّل فاتورة شراء أو اتنين وبعدها الصفحة دي هتبقى مفيدة.', 'warn'
       ) + '<div class="card-foot"><button class="btn" data-go="purchase">فاتورة شراء</button></div>');
       return;
     }
 
-    // الاختيار محفوظ على الشاشة نفسها عشان ميتلغي مع كل رسم
-    const chosen = window.Screens.decide.chosen || (window.Screens.decide.chosen = {});
-    const state = { search: '' };
+    const itemCodes = [];
+    const seen = {};
+    for (const offer of offers) {
+      if (seen[offer.item_code]) continue;
+      seen[offer.item_code] = true;
+      itemCodes.push(offer.item_code);
+    }
 
     view.innerHTML =
       card('اختار اللي محتاج تشتريه',
@@ -36,126 +54,233 @@ window.Screens.decide = {
           field('دور على صنف', '<input type="search" id="decideSearch" placeholder="اسم الصنف أو الكود">') +
         '</div>' +
         '<div id="decideList" style="margin-top:10px"></div>',
-        'الكمية اختيارية — من غيرها بنقارن بالكيلو'
+        'اكتب الكمية بالوحدة الأساسية (كجم/لتر)'
       ) +
       '<div id="decideOut"></div>';
 
     const listBox = view.querySelector('#decideList');
     const outBox = view.querySelector('#decideOut');
 
+    function offerKey(offer) {
+      return offer.item_code + '|' + offer.supplier_code + '|' + offer.pack_factor;
+    }
+
+    function shippingOf(offer) {
+      const key = offerKey(offer);
+      if (shippingEdits[key] !== undefined && shippingEdits[key] !== '') return Number(shippingEdits[key]);
+      return offer.shipping;
+    }
+
+    function shippingKnown(offer) {
+      const key = offerKey(offer);
+      if (shippingEdits[key] !== undefined && shippingEdits[key] !== '') return true;
+      return !!offer.shipping_known;
+    }
+
+    function minPacksOf(offer) {
+      const key = offerKey(offer);
+      if (minPacks[key] !== undefined && minPacks[key] !== '') return Math.max(1, Number(minPacks[key]));
+      if (offer.packs && offer.packs > 0) return Math.max(1, Math.round(offer.packs));
+      return 1;
+    }
+
+    // تكلفة العرض للكمية المطلوبة
+    function costOf(offer, qty) {
+      const packsNeeded = Math.max(minPacksOf(offer), Math.ceil(qty / (offer.pack_factor || 1) - 0.000001));
+      const goods = packsNeeded * offer.pack_price;
+      const shipping = shippingOf(offer);
+      return {
+        packs: packsNeeded,
+        goods: goods,
+        shipping: shipping,
+        total: goods + shipping,
+        kg: packsNeeded * (offer.pack_factor || 1),
+      };
+    }
+
     function pickRows() {
       const term = state.search.trim().toLowerCase();
-      const filtered = items.filter(row => !term ||
-        String(row.name).toLowerCase().indexOf(term) !== -1 ||
-        String(row.code).toLowerCase().indexOf(term) !== -1);
+      const list = itemCodes.filter(code => {
+        if (!term) return true;
+        const item = itemByCode[code] || {};
+        return String(code).toLowerCase().indexOf(term) !== -1 ||
+          String(item.name || '').toLowerCase().indexOf(term) !== -1;
+      });
 
-      if (!filtered.length) return notice('مفيش صنف بالاسم ده.', 'warn');
+      if (!list.length) return notice('مفيش صنف بالاسم ده.', 'warn');
 
-      return filtered.map(row => {
-        const cheapest = row.cheapest;
-        const isOn = !!chosen[row.code];
+      return list.map(code => {
+        const item = itemByCode[code] || {};
+        const itemOffers = offers.filter(offer => offer.item_code === code);
+        const cheapest = itemOffers.slice().sort((a, b) => a.price_per_kg - b.price_per_kg)[0];
+        const isOn = !!chosen[code];
+
         return '<div class="pick-row' + (isOn ? ' on' : '') + '">' +
           '<label class="pick-name">' +
-            '<input type="checkbox" data-pick="' + esc(row.code) + '"' + (isOn ? ' checked' : '') + '>' +
-            '<span>' + esc(row.name) + '</span>' +
+            '<input type="checkbox" data-pick="' + esc(code) + '"' + (isOn ? ' checked' : '') + '>' +
+            '<span>' + esc(item.name || code) + '</span>' +
           '</label>' +
-          '<span class="pick-price">' + (cheapest
-            ? 'أرخص: ' + esc(cheapest.name) + ' — ' + money(cheapest.last_price) + ' / ' + esc(row.unit || '')
-            : '<span class="muted">مفيش سعر</span>') + '</span>' +
-          '<input type="number" class="pick-qty" step="0.001" min="0" data-qty="' + esc(row.code) + '"' +
-            ' placeholder="الكمية" value="' + (chosen[row.code] ? esc(chosen[row.code]) : '') + '">' +
+          '<span class="pick-price">' +
+            itemOffers.length + ' عرض · أرخص كيلو: ' +
+            (cheapest ? esc(cheapest.supplier_name) + ' ' + money(cheapest.price_per_kg) : '—') +
+          '</span>' +
+          '<input type="number" class="pick-qty" step="0.001" min="0" data-qty="' + esc(code) + '"' +
+            ' placeholder="الكمية" value="' + (chosen[code] ? esc(chosen[code]) : '') + '">' +
         '</div>';
       }).join('');
     }
 
-    function money2(value) {
-      return money(value);
-    }
-
-    function summary() {
-      const picked = items.filter(row => chosen[row.code] && Number(chosen[row.code]) > 0);
-
+    function offerCards() {
+      const picked = itemCodes.filter(code => chosen[code] && Number(chosen[code]) > 0);
       if (!picked.length) {
-        return card('الملخص', notice('اختار صنف واكتب الكمية عشان يظهر الحساب.', 'warn'));
+        return card('المقارنة', notice('اختار صنف واكتب الكمية عشان تظهر عروض الموردين.', 'warn'));
       }
 
-      let cheapTotal = 0;
-      let priceyTotal = 0;
+      let bestTotal = 0;
+      let worstTotal = 0;
+      const cards = [];
 
-      const detailRows = picked.map(row => {
-        const qty = Number(chosen[row.code]) || 0;
-        const cheapest = row.cheapest;
-        const priciest = row.priciest;
-        const cheapLine = cheapest ? qty * cheapest.last_price : 0;
-        const priceyLine = priciest ? qty * priciest.last_price : cheapLine;
-        cheapTotal += cheapLine;
-        priceyTotal += priceyLine;
-
-        const lastDate = (row.suppliers || []).reduce((latest, supplier) =>
-          (supplier.last_date && supplier.last_date > latest ? supplier.last_date : latest), '');
-
-        return [
-          '<span class="tag grey">' + esc(row.code) + '</span>',
-          esc(row.name),
-          num(qty, 'qty'),
-          cheapest ? esc(cheapest.name) + ' — ' + num(cheapest.last_price) : '<span class="muted">—</span>',
-          priciest ? num(priciest.last_price) : '<span class="muted">—</span>',
-          row.spread_percent ? num(row.spread_percent) + ' %' : '<span class="muted">—</span>',
-          lastDate ? '<span class="num">' + esc(lastDate) + '</span>' : '<span class="muted">—</span>',
-        ];
-      });
-
-      const saving = priceyTotal - cheapTotal;
-
-      // تجميع حسب المورد: لو هتشتري كل حاجة من مورد واحد
-      const perSupplier = {};
-      for (const row of picked) {
-        const qty = Number(chosen[row.code]) || 0;
-        for (const supplier of row.suppliers || []) {
-          const entry = perSupplier[supplier.code] || (perSupplier[supplier.code] = {
-            code: supplier.code, name: supplier.name, total: 0, covered: 0, missing: 0,
+      for (const code of picked) {
+        const qty = Number(chosen[code]) || 0;
+        const item = itemByCode[code] || {};
+        const itemOffers = offers
+          .filter(offer => offer.item_code === code)
+          .map(offer => {
+            const cost = costOf(offer, qty);
+            return Object.assign({}, offer, {
+              cost: cost,
+              known: shippingKnown(offer),
+              perKgFinal: cost.kg ? cost.total / cost.kg : 0,
+            });
           });
-          entry.total += qty * supplier.last_price;
-          entry.covered += 1;
+
+        const ranked = itemOffers.filter(row => row.known).sort((a, b) => a.cost.total - b.cost.total);
+        const unknown = itemOffers.filter(row => !row.known);
+
+        if (ranked.length) {
+          bestTotal += ranked[0].cost.total;
+          worstTotal += ranked[ranked.length - 1].cost.total;
         }
-      }
-      for (const code in perSupplier) {
-        perSupplier[code].missing = picked.length - perSupplier[code].covered;
-      }
-      const supplierRows = Object.keys(perSupplier)
-        .map(key => perSupplier[key])
-        .sort((a, b) => a.total - b.total)
-        .map(row => [
-          esc(row.name),
-          String(row.covered) + (row.missing ? ' <span class="muted">(ناقص ' + row.missing + ')</span>' : ''),
-          '<strong>' + num(row.total) + '</strong>',
-          '<button class="btn small ghost" type="button" data-invoice="' + esc(row.code) + '">فاتورة</button>',
+
+        const rows = ranked.map((offer, index) => [
+          (index === 0 ? '<span class="tag">الأفضل</span> ' : '') + esc(offer.supplier_name),
+          '<span class="num">' + esc(offer.date) + '</span>',
+          num(offer.price_per_kg) + ' / ' + esc(offer.unit),
+          qty(offer.pack_factor) + ' ' + esc(offer.unit) + ' × ' + num(offer.pack_price),
+          offer.cost.packs + ' عبوات (' + qty(offer.cost.kg) + ' ' + esc(offer.unit) + ')',
+          num(offer.cost.shipping),
+          '<strong>' + num(offer.cost.total) + '</strong>',
         ]);
 
-      return card('الملخص',
-          table(['الكود', 'الصنف', 'الكمية', 'أرخص مورد', 'أغلى سعر', 'الفرق', 'آخر شراء'], detailRows, {
-            hideOnPhone: [6],
-          })
-        ) +
-        card('التكلفة',
+        const unknownRows = unknown.map(offer => [
+          esc(offer.supplier_name),
+          num(offer.price_per_kg) + ' / ' + esc(offer.unit),
+          offer.cost.packs + ' عبوات',
+          '<input type="number" step="0.01" min="0" data-ship="' + esc(offerKey(offer)) + '" placeholder="اكتب الشحن">',
+          '<span class="muted">شحن غير معروف</span>',
+        ]);
+
+        cards.push(card('مقارنة: ' + (item.name || code),
           '<div class="rows">' +
-            line('لو اشتريت من أرخص مورد لكل صنف', num(cheapTotal)) +
-            line('لو اشتريت من أغلى مورد', num(priceyTotal)) +
-            line('التوفير لو مشيت بالأرخص', num(saving), 'total') +
-          '</div>'
-        ) +
-        card('تجميع حسب المورد',
-          table(['المورد', 'أصناف', 'التكلفة'], supplierRows, {
-            empty: 'مفيش موردين لأسعار الأصناف دي',
-            hideOnPhone: [1],
-          }),
-          'زرار «فاتورة» بيفتح فاتورة شراء جاهزة من المورد ده'
-        );
+            line('الكمية المطلوبة', qty(qty) + ' ' + esc(item.unit || '')) +
+            (ranked.length
+              ? line('أفضل عرض', esc(ranked[0].supplier_name) + ' — ' + num(ranked[0].cost.total))
+              : '') +
+            (ranked.length > 1
+              ? line('فرق الأفضل عن الأغلى', num(ranked[ranked.length - 1].cost.total - ranked[0].cost.total))
+              : '') +
+          '</div>' +
+          (rows.length
+            ? '<div style="margin-top:10px">' + table(
+                ['المورد', 'آخر شراء', 'سعر الكيلو', 'العبوة', 'الكمية المطلوبة', 'شحن', 'التكلفة النهائية'],
+                rows, { hideOnPhone: [1, 5] }) + '</div>'
+            : notice('مفيش عرض بشحن معروف للصنف ده — اكتب الشحن تحت عشان يدخل المقارنة.', 'warn')) +
+          (unknownRows.length
+            ? '<div style="margin-top:12px">' +
+                notice('عروض شحنها غير معروف — مش داخلة الترتيب لحد ما تكتب الشحن:', 'warn') +
+                table(['المورد', 'سعر الكيلو', 'العبوات', 'الشحن', ''], unknownRows, { hideOnPhone: [2] }) +
+              '</div>'
+            : ''),
+          'التكلفة = عدد العبوات × سعر العبوة + الشحن'
+        ));
+      }
+
+      const saving = worstTotal - bestTotal;
+
+      const totals = card('الملخص',
+        '<div class="rows">' +
+          line('لو مشيت بأفضل عرض لكل صنف', num(bestTotal)) +
+          line('لو مشيت بأغلى عرض لكل صنف', num(worstTotal)) +
+          line('التوفير', num(saving), 'total') +
+        '</div>' +
+        notice('التكلفة دي للبضاعة + الشحن المسجل. لو هتشتري من أكتر من مورد، كل مورد بيتحسب ' +
+          'له شحن لوحده — يعني ممكن تزيد عن الرقم ده.', '')
+      );
+
+      return cards.join('') + totals;
+    }
+
+    // مسودات الفواتير: مسودة لكل مورد
+    function drafts() {
+      const picked = itemCodes.filter(code => chosen[code] && Number(chosen[code]) > 0);
+      if (!picked.length) return '';
+
+      const bySupplier = {};
+      for (const code of picked) {
+        const qty = Number(chosen[code]) || 0;
+        const item = itemByCode[code] || {};
+        const candidates = offers
+          .filter(offer => offer.item_code === code)
+          .map(offer => {
+            const cost = costOf(offer, qty);
+            return Object.assign({}, offer, { cost: cost, known: shippingKnown(offer) });
+          })
+          .filter(offer => offer.known)
+          .sort((a, b) => a.cost.total - b.cost.total);
+
+        if (!candidates.length) continue;
+        const best = candidates[0];
+        const entry = bySupplier[best.supplier_code] || (bySupplier[best.supplier_code] = {
+          code: best.supplier_code, name: best.supplier_name, lines: [], total: 0,
+        });
+        entry.lines.push({
+          item: code,
+          qty: qty,
+          unit_price: best.price_per_kg,
+          unit: item.unit || 'كجم',
+        });
+        entry.total += best.cost.total;
+      }
+
+      const list = Object.keys(bySupplier).map(key => bySupplier[key]).sort((a, b) => a.total - b.total);
+
+      if (!list.length) {
+        return card('مسودات الفواتير', notice('مفيش عرض بشحن معروف — اكتب الشحن الأول.', 'warn'));
+      }
+
+      const rows = list.map(row => [
+        esc(row.name),
+        String(row.lines.length) + ' صنف',
+        '<strong>' + num(row.total) + '</strong>',
+        '<button class="btn small" type="button" data-draft="' + esc(row.code) + '">افتح مسودة</button>',
+      ]);
+
+      return card('مسودات الفواتير',
+        table(['المورد', 'أصناف', 'التكلفة التقديرية', ''], rows, { hideOnPhone: [1] }) +
+        notice(list.length > 1
+          ? 'الأصناف اتوزّعت على ' + list.length + ' موردين — كل مسودة فاتورة لوحدها، ' +
+            'وكل مورد له شحن، فالتكلفة الحقيقية ممكن تزيد.'
+          : 'كل الأصناف من مورد واحد — مسودة فاتورة واحدة.', list.length > 1 ? 'warn' : '') +
+        '<p class="muted" style="font-size:12.5px;margin-top:8px">' +
+          'المسودة مجرد فاتورة مفتوحة بالبنود والأسعار — مفيش مخزون ولا مستحق مورد ولا خزنة ' +
+          'بتتسجل غير لما تراجعها وتدوس «حفظ الفاتورة».</p>',
+        'مسودة — مش شراء مسجل'
+      );
     }
 
     function paint() {
       listBox.innerHTML = pickRows();
-      outBox.innerHTML = summary();
+      outBox.innerHTML = offerCards() + drafts();
       bind();
     }
 
@@ -165,8 +290,8 @@ window.Screens.decide = {
           const code = box.dataset.pick;
           if (box.checked) {
             chosen[code] = chosen[code] || '';
-            const row = listBox.querySelector('[data-qty="' + code + '"]');
-            if (row) row.focus();
+            const input = listBox.querySelector('[data-qty="' + code + '"]');
+            if (input) input.focus();
           } else {
             delete chosen[code];
           }
@@ -180,31 +305,42 @@ window.Screens.decide = {
           const value = input.value.trim();
           if (value) chosen[code] = value;
           else delete chosen[code];
-          // بنحدّث الملخص بس، عشان الكتابة متقطعش
-          outBox.innerHTML = summary();
+          outBox.innerHTML = offerCards() + drafts();
           bind();
         });
       });
 
-      outBox.querySelectorAll('[data-invoice]').forEach(button => {
+      outBox.querySelectorAll('[data-ship]').forEach(input => {
+        input.addEventListener('change', () => {
+          const key = input.dataset.ship;
+          const value = input.value.trim();
+          if (value === '') delete shippingEdits[key];
+          else shippingEdits[key] = Number(value);
+          outBox.innerHTML = offerCards() + drafts();
+          bind();
+        });
+      });
+
+      outBox.querySelectorAll('[data-draft]').forEach(button => {
         button.addEventListener('click', () => {
-          const supplierCode = button.dataset.invoice;
-          const picked = items.filter(row => chosen[row.code] && Number(chosen[row.code]) > 0);
+          const supplierCode = button.dataset.draft;
+          const picked = itemCodes.filter(code => chosen[code] && Number(chosen[code]) > 0);
 
           const lines = [];
-          for (const row of picked) {
-            const supplier = (row.suppliers || []).find(entry => entry.code === supplierCode);
-            if (!supplier) continue;
-            lines.push({
-              item: row.code,
-              qty: Number(chosen[row.code]) || 0,
-              unit_price: supplier.last_price,
-              unit: row.unit || 'كجم',
-            });
+          for (const code of picked) {
+            const qty = Number(chosen[code]) || 0;
+            const item = itemByCode[code] || {};
+            const best = offers
+              .filter(offer => offer.item_code === code && offer.supplier_code === supplierCode)
+              .map(offer => Object.assign({}, offer, { cost: costOf(offer, qty), known: shippingKnown(offer) }))
+              .filter(offer => offer.known)
+              .sort((a, b) => a.cost.total - b.cost.total)[0];
+            if (!best) continue;
+            lines.push({ item: code, qty: qty, unit_price: best.price_per_kg, unit: item.unit || 'كجم' });
           }
 
           if (!lines.length) {
-            toast('المورد ده مش مسجّل عليه سعر للأصناف اللي اخترتها', 'warn');
+            toast('المورد ده مش عنده عروض بشحن معروف للأصناف المختارة', 'warn');
             return;
           }
 
@@ -215,11 +351,8 @@ window.Screens.decide = {
             }));
           } catch (error) {}
 
-          toast('فاتورة جاهزة — راجعها واحفظها');
+          toast('مسودة فاتورة جاهزة — راجعها واحفظها');
           location.hash = '#/purchase';
-          if (location.hash === '#/purchase') {
-            setTimeout(() => { location.hash = '#/dashboard'; location.hash = '#/purchase'; }, 50);
-          }
         });
       });
     }

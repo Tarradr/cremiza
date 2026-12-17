@@ -2088,6 +2088,58 @@ function removeAttachmentMeta(id) {
   return { removed: true };
 }
 
+// عروض الشراء: آخر سعر لكل مورد لكل صنف، بحجم العبوة والشحن بتاع آخر فاتورة
+// عشان المقارنة تبقى بالتكلفة النهائية للكمية المطلوبة، مش بسعر الكيلو
+function purchaseOffers() {
+  const db = load();
+  const offers = [];
+
+  for (const line of db.purchase_lines) {
+    const purchase = db.purchases.find(row => row.id === line.purchase_id);
+    if (!purchase) continue;
+    const item = db.items.find(row => row.id === line.item_id);
+    const supplier = db.suppliers.find(row => row.id === purchase.supplier_id);
+    if (!item || !supplier) continue;
+
+    const price = toNum(line.unit_price);
+    if (price <= 0) continue;
+
+    const factor = toNum(line.factor) || 1;
+    const extras = toNum(purchase.shipping) + toNum(purchase.packaging) + toNum(purchase.other_costs);
+
+    offers.push({
+      item_code: item.code,
+      item_name: item.name,
+      unit: item.unit,
+      supplier_code: supplier.code,
+      supplier_name: supplier.name,
+      date: purchase.date,
+      purchase_id: purchase.id,
+      pack_unit: line.unit || item.unit,
+      pack_factor: factor,
+      pack_price: r2(price * factor),
+      price_per_kg: r2(price),
+      packs: line.sacks === null || line.sacks === undefined ? null : toNum(line.sacks),
+      line_qty: r3(toNum(line.qty)),
+      shipping: r2(extras),
+      // الشحن مش معروف لو الفاتورة مفيهاش أي مصاريف مسجلة
+      shipping_known: extras > 0,
+    });
+  }
+
+  // الأحدث بس لكل (صنف + مورد + حجم عبوة)
+  const latest = {};
+  for (const offer of offers) {
+    const key = offer.item_code + '|' + offer.supplier_code + '|' + offer.pack_factor;
+    const old = latest[key];
+    if (!old || offer.date > old.date || (offer.date === old.date && offer.purchase_id >= old.purchase_id)) {
+      latest[key] = offer;
+    }
+  }
+
+  return { offers: Object.keys(latest).map(key => latest[key]) };
+}
+
 function agedDebts(asOf) {
   const db = load();
   const stampDate = String(asOf || todayISO());
@@ -3206,6 +3258,7 @@ const ROUTES = {
   'GET /analysis/aged-debts': q => agedDebts(q.as_of),
   'GET /analysis/supplier-prices': q => supplierPriceComparison({ flag_percent: q.flag_percent }),
   'GET /analysis/item-prices': q => itemPrices(q.item),
+  'GET /analysis/offers': () => purchaseOffers(),
   'GET /analysis/profit-by-item': q => profitByItem.apply(null, analysisRange(q.month || '')),
   'GET /analysis/profit-by-customer': q => profitByCustomer.apply(null, analysisRange(q.month || '')),
   'GET /analysis/sales-by-rep': q => salesByRep.apply(null, analysisRange(q.month || '')),
