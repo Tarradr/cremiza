@@ -380,6 +380,25 @@ function importItems(body) {
       code = nextPersonCode('items', 'IM');
     }
 
+    // الوحدة الكبيرة (شيكارة/كرتونة): اختيارية، ولو موجودة لازم تكون مختلفة عن وحدة المخزن
+    const packUnit = String((row && row.pack_unit) || '').trim() || null;
+    let packFactor = 1;
+    if (packUnit) {
+      if (packUnit === unit) {
+        skipped.push({ code: code, name: name, reason: 'الوحدة الكبيرة زي وحدة المخزن' });
+        continue;
+      }
+      if (unitNames.indexOf(packUnit) === -1) {
+        skipped.push({ code: code, name: name, reason: 'الوحدة الكبيرة «' + packUnit + '» مش معروفة' });
+        continue;
+      }
+      packFactor = toNum(row && row.pack_factor);
+      if (packFactor <= 0) {
+        skipped.push({ code: code, name: name, reason: 'عدد الوحدات في الكبيرة لازم يكون أكبر من صفر' });
+        continue;
+      }
+    }
+
     const salePrice = row && row.sale_price !== null && row.sale_price !== undefined && row.sale_price !== ''
       ? toNum(row.sale_price)
       : null;
@@ -388,8 +407,8 @@ function importItems(body) {
       code: code,
       name: name,
       unit: unit,
-      pack_unit: null,
-      pack_factor: 1,
+      pack_unit: packUnit,
+      pack_factor: packUnit ? packFactor : 1,
       sale_price: salePrice,
       reorder_level: toNum(row && row.reorder_level),
       active: 1,
@@ -398,7 +417,7 @@ function importItems(body) {
 
     existingCodes[code] = true;
     existingNames[name] = true;
-    added.push({ code: code, name: name, unit: unit });
+    added.push({ code: code, name: name, unit: unit, pack_unit: packUnit, pack_factor: packUnit ? packFactor : 1 });
   }
 
   if (added.length) save();

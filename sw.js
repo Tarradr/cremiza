@@ -9,7 +9,7 @@
   لوحده، واللي ميتحملش بيتخطى من غير ما يوقف الباقي.
 */
 
-const CACHE = 'cremiza-v12';
+const CACHE = 'cremiza-v13';
 
 const SHELL = [
   './',

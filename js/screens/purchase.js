@@ -132,7 +132,7 @@ window.Screens.purchase = {
           '</div>' +
         '</div>' +
         '<div class="field f-price">' +
-          '<label>سعر الكيلو</label>' +
+          '<label class="price-label">سعر الكيلو</label>' +
           '<input type="number" class="price-in" step="0.01" min="0">' +
         '</div>' +
         '<div class="field f-sacks">' +
@@ -169,7 +169,16 @@ window.Screens.purchase = {
       // الوحدات بتاعة الصنف: وحدة المخزن والوحدة الكبيرة
       const itemSelect = row.querySelector('.item-select');
       const unitSelect = row.querySelector('.unit-select');
-      const syncUnits = () => fillUnitSelect(unitSelect, itemByCode[itemSelect.value]);
+      const syncUnits = () => {
+        fillUnitSelect(unitSelect, itemByCode[itemSelect.value]);
+        const item = itemByCode[itemSelect.value];
+        const label = row.querySelector('.price-label');
+        if (label) {
+          const chosen = unitSelect.value;
+          const isPack = item && item.pack_unit && chosen === item.pack_unit;
+          label.textContent = isPack ? 'سعر ' + item.pack_unit : 'سعر ' + ((item && item.unit) || 'الكيلو');
+        }
+      };
       syncUnits();
       itemSelect.addEventListener('change', () => {
         syncUnits();
@@ -177,6 +186,7 @@ window.Screens.purchase = {
         updateCompare(row);
       });
       unitSelect.addEventListener('change', () => {
+        syncUnits();
         recalc();
         updateCompare(row);
       });
@@ -317,11 +327,21 @@ window.Screens.purchase = {
         if (code) {
           const item = itemByCode[code] || {};
           const unit = item.unit || '';
-          const factor = lineFactor(item, row.querySelector('.unit-select').value);
+          const chosenUnit = row.querySelector('.unit-select').value;
+          const factor = lineFactor(item, chosenUnit);
           const basePrice = factor ? price / factor : price;
-          hint.textContent = price > 0
-            ? 'التكلفة النهائية للـ' + unit + ': ' + money(basePrice + extraPerKg)
-            : '';
+          const isPack = factor > 1;
+
+          if (price <= 0) {
+            hint.textContent = '';
+          } else if (isPack) {
+            // سعر الشيكارة بيتحوّل لكيلو، والتكلفة النهائية بتتحسب على الكيلو
+            hint.textContent =
+              money(quantity * factor) + ' ' + unit + ' · سعر ' + unit + ' ' + money(basePrice) +
+              ' · التكلفة النهائية ' + money(basePrice + extraPerKg);
+          } else {
+            hint.textContent = 'التكلفة النهائية للـ' + unit + ': ' + money(basePrice + extraPerKg);
+          }
         } else {
           hint.textContent = '';
         }
