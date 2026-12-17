@@ -119,7 +119,7 @@ window.QuoteForm = {
         });
         state.item = saved.item_code;
         state.supplier = saved.supplier_code;
-        toast('اتسجل عرض ' + saved.supplier_name + ' — ' + num(saved.price_per_kg) + ' / ' + saved.unit);
+        toast('اتسجل عرض ' + saved.supplier_name + ' — ' + Number(saved.price_per_kg).toFixed(2) + ' / ' + saved.unit);
         if (onSaved) await onSaved(saved);
       } catch (error) {
         toast(error.message, 'bad');
