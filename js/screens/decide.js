@@ -8,6 +8,11 @@
   الشحن اللي مش مسجل على الفاتورة بيتعلّم «شحن غير معروف» وبيتشال من الترتيب،
   ويقدر المستخدم يكتبه بإيده فيدخل المقارنة.
 
+  الأسعار بتيجي من حاجتين: فواتير الشراء، وعروض الموردين المسجلة من غير فاتورة
+  (شاشة «عروض الموردين» أو من هنا). الاتنين بيتقارنوا بنفس الطريقة، بس كل سطر
+  بيتعلّم مصدره: «شراء» ولا «عرض سعر». الأحدث لكل (صنف + مورد + حجم عبوة)
+  هو اللي داخل الترتيب، والأقدم بيروح للسجل تحت.
+
   الصفحة بتجهّز مسودة فاتورة شراء بس — مفيش أي حفظ ولا مخزون ولا خزنة
   غير لما يفتح الفاتورة ويحفظها بنفسه.
 */
@@ -18,12 +23,16 @@ window.Screens.decide = {
   title: 'قرّر شراءك',
 
   async render(view) {
-    const [offersData, items] = await Promise.all([
+    const [offersData, items, suppliers] = await Promise.all([
       API.get('/analysis/offers'),
       API.get('/items'),
+      API.get('/suppliers'),
     ]);
 
     const offers = (offersData.offers || []).slice();
+    const history = (offersData.history || []).slice();
+    const staleDays = offersData.stale_days || 30;
+    window.QuoteForm.readPrefill();
     const itemByCode = {};
     for (const item of items) itemByCode[item.code] = item;
 
@@ -33,10 +42,20 @@ window.Screens.decide = {
     const state = { search: '' };
 
     if (!offers.length) {
-      view.innerHTML = card('قرّر شراءك', notice(
-        'لسه مفيش فواتير شراء مسجلة، فمفيش عروض موردين أقارن بيها. ' +
-        'سجّل فاتورة شراء أو اتنين وبعدها الصفحة دي هتبقى مفيدة.', 'warn'
-      ) + '<div class="card-foot"><button class="btn" data-go="purchase">فاتورة شراء</button></div>');
+      view.innerHTML =
+        card('قرّر شراءك',
+          notice('لسه مفيش أسعار موردين. سجّل عرض سعر مورد من هنا على طول — من غير ' +
+            'فاتورة شراء — والمقارنة هتشتغل. كمان أي فاتورة شراء بتحفظها بتدخل المقارنة لوحدها.', 'warn')) +
+        card('سجل عرض سعر مورد',
+          window.QuoteForm.html(items, suppliers, { formId: 'decideQuote', button: 'سجل العرض' }) +
+          '<p class="muted" style="font-size:12.5px;margin-top:10px">' +
+            'العرض ده سعر معلوم بس — مش بيضيف مخزون ولا بيعمل مستحق للمورد ولا بيحرك الخزنة.</p>',
+          'من غير فاتورة شراء') +
+        '<div class="card-foot"><button class="btn ghost" data-go="quotes">كل العروض المسجلة</button></div>';
+
+      window.QuoteForm.bind(view.querySelector('#decideQuote'), items, async () => {
+        await window.Screens.decide.render(view);
+      });
       return;
     }
 
@@ -130,6 +149,18 @@ window.Screens.decide = {
       }).join('');
     }
 
+    // خلاصة مصدر السعر: شراء من فاتورة ولا عرض سعر متسجل
+    function sourceCell(offer) {
+      const age = offer.age_days;
+      const ageText = age === null || age === undefined ? '' :
+        ' <span class="muted" style="font-size:11px">(' + (age === 0 ? 'النهارده' : age + ' يوم') + ')</span>';
+      const badge = offer.source === 'quote'
+        ? '<span class="tag">عرض سعر</span>'
+        : '<span class="tag grey">شراء</span>';
+      const stale = offer.stale ? ' <span class="tag warn">قديم</span>' : '';
+      return badge + ' <span class="num">' + esc(offer.date) + '</span>' + ageText + stale;
+    }
+
     function offerCards() {
       const picked = itemCodes.filter(code => chosen[code] && Number(chosen[code]) > 0);
       if (!picked.length) {
@@ -164,7 +195,7 @@ window.Screens.decide = {
 
         const rows = ranked.map((offer, index) => [
           (index === 0 ? '<span class="tag">الأفضل</span> ' : '') + esc(offer.supplier_name),
-          '<span class="num">' + esc(offer.date) + '</span>',
+          sourceCell(offer),
           num(offer.price_per_kg) + ' / ' + esc(offer.unit),
           qty(offer.pack_factor) + ' ' + esc(offer.unit) + ' × ' + num(offer.pack_price),
           offer.cost.packs + ' عبوات (' + qty(offer.cost.kg) + ' ' + esc(offer.unit) + ')',
@@ -174,6 +205,7 @@ window.Screens.decide = {
 
         const unknownRows = unknown.map(offer => [
           esc(offer.supplier_name),
+          sourceCell(offer),
           num(offer.price_per_kg) + ' / ' + esc(offer.unit),
           offer.cost.packs + ' عبوات',
           '<input type="number" step="0.01" min="0" data-ship="' + esc(offerKey(offer)) + '" placeholder="اكتب الشحن">',
@@ -192,13 +224,13 @@ window.Screens.decide = {
           '</div>' +
           (rows.length
             ? '<div style="margin-top:10px">' + table(
-                ['المورد', 'آخر شراء', 'سعر الكيلو', 'العبوة', 'الكمية المطلوبة', 'شحن', 'التكلفة النهائية'],
+                ['المورد', 'السعر من', 'سعر الكيلو', 'العبوة', 'الكمية المطلوبة', 'شحن', 'التكلفة النهائية'],
                 rows, { hideOnPhone: [1, 5] }) + '</div>'
             : notice('مفيش عرض بشحن معروف للصنف ده — اكتب الشحن تحت عشان يدخل المقارنة.', 'warn')) +
           (unknownRows.length
             ? '<div style="margin-top:12px">' +
                 notice('عروض شحنها غير معروف — مش داخلة الترتيب لحد ما تكتب الشحن:', 'warn') +
-                table(['المورد', 'سعر الكيلو', 'العبوات', 'الشحن', ''], unknownRows, { hideOnPhone: [2] }) +
+                table(['المورد', 'السعر من', 'سعر الكيلو', 'العبوات', 'الشحن', ''], unknownRows, { hideOnPhone: [1, 3] }) +
               '</div>'
             : ''),
           'التكلفة = عدد العبوات × سعر العبوة + الشحن'
@@ -278,9 +310,55 @@ window.Screens.decide = {
       );
     }
 
+    // سجل عرض سعر مورد من غير فاتورة شراء
+    function quoteCard() {
+      return card('سجل عرض سعر مورد',
+        window.QuoteForm.html(items, suppliers, { formId: 'decideQuote', button: 'سجل العرض' }) +
+        '<p class="muted" style="font-size:12.5px;margin-top:10px">' +
+          'العرض ده سعر معلوم بس — مش بيضيف مخزون ولا بيعمل مستحق للمورد ولا بيحرك الخزنة، ' +
+          'وبيدخل المقارنة زي أسعار الفواتير.</p>',
+        'من غير فاتورة شراء'
+      );
+    }
+
+    // الأسعار الأقدم: الأحدث بس هو اللي في المقارنة، ودي بتبقى للسجل
+    function historyCard() {
+      if (!history.length) return '';
+
+      const rows = history.slice(0, 25).map(offer => ({
+        cells: [
+          '<span class="num">' + esc(offer.date) + '</span>' +
+            (offer.stale ? ' <span class="tag warn">قديم</span>' : ''),
+          esc(offer.supplier_name),
+          esc(offer.item_name),
+          offer.source === 'quote'
+            ? '<span class="tag">عرض سعر</span>'
+            : '<span class="tag grey">شراء</span>',
+          num(offer.price_per_kg) + ' / ' + esc(offer.unit),
+          qty(offer.pack_factor) + ' ' + esc(offer.unit) + ' × ' + num(offer.pack_price),
+          offer.shipping_known ? num(offer.shipping) : '<span class="muted">غير معروف</span>',
+          offer.source === 'quote'
+            ? '<button class="btn small ghost" data-delq="' + offer.quote_id + '">حذف</button>'
+            : '',
+        ],
+      }));
+
+      return card('سجل الأسعار الأقدم',
+        table(['التاريخ', 'المورد', 'الصنف', 'المصدر', 'سعر الكيلو', 'العبوة', 'الشحن', ''],
+          rows, { hideOnPhone: [5, 6] }) +
+        notice('دي أسعار أقدم لنفس المورد والصنف — الأحدث هو اللي داخل المقارنة فوق. ' +
+          'العرض الأقدم من ' + staleDays + ' يوم بيتعلم «قديم».', ''),
+        history.length + ' سعر في السجل'
+      );
+    }
+
+    function paintOut() {
+      outBox.innerHTML = offerCards() + drafts() + quoteCard() + historyCard();
+    }
+
     function paint() {
       listBox.innerHTML = pickRows();
-      outBox.innerHTML = offerCards() + drafts();
+      paintOut();
       bind();
     }
 
@@ -305,7 +383,7 @@ window.Screens.decide = {
           const value = input.value.trim();
           if (value) chosen[code] = value;
           else delete chosen[code];
-          outBox.innerHTML = offerCards() + drafts();
+          paintOut();
           bind();
         });
       });
@@ -316,7 +394,7 @@ window.Screens.decide = {
           const value = input.value.trim();
           if (value === '') delete shippingEdits[key];
           else shippingEdits[key] = Number(value);
-          outBox.innerHTML = offerCards() + drafts();
+          paintOut();
           bind();
         });
       });
@@ -353,6 +431,26 @@ window.Screens.decide = {
 
           toast('مسودة فاتورة جاهزة — راجعها واحفظها');
           location.hash = '#/purchase';
+        });
+      });
+      // فورم تسجيل عرض سعر من غير فاتورة
+      window.QuoteForm.bind(outBox.querySelector('#decideQuote'), items, async () => {
+        await window.Screens.decide.render(view);
+      });
+
+      // حذف عرض سعر من السجل
+      outBox.querySelectorAll('[data-delq]').forEach(button => {
+        button.addEventListener('click', async () => {
+          if (!window.confirm('تحذف العرض ده؟')) return;
+          button.disabled = true;
+          try {
+            await API.post('/supplier-quotes/delete', { id: Number(button.dataset.delq) });
+            toast('اتحذف العرض');
+            await window.Screens.decide.render(view);
+          } catch (error) {
+            toast(error.message, 'bad');
+            button.disabled = false;
+          }
         });
       });
     }

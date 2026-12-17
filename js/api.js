@@ -223,6 +223,7 @@ function blank() {
     quotation_lines: [],
     purchase_orders: [],
     purchase_order_lines: [],
+    supplier_quotes: [],
     transfers: [],
     payment_accounts: METHODS.map(method => ({ method: method, opening_balance: 0 })),
     locations: [{ id: 1, name: 'المخزن الرئيسي', active: 1, created_at: stamp() }],
@@ -2090,6 +2091,112 @@ function removeAttachmentMeta(id) {
 
 // عروض الشراء: آخر سعر لكل مورد لكل صنف، بحجم العبوة والشحن بتاع آخر فاتورة
 // عشان المقارنة تبقى بالتكلفة النهائية للكمية المطلوبة، مش بسعر الكيلو
+// ============================================================
+// عروض أسعار الموردين: سعر متسجل من غير فاتورة شراء
+//
+// العرض بيقول «المورد ده سعّره كذا في التاريخ ده» — ومش بيلمس مخزون
+// ولا مستحق مورد ولا خزنة. المقارنة بتقراه زي أسعار الفواتير بالظبط،
+// بس بيتعلم «عرض سعر» مش «شراء».
+// ============================================================
+const QUOTE_STALE_DAYS = 30;
+
+function daysSince(date, today) {
+  const then = new Date(String(date || '') + 'T00:00:00');
+  const now = new Date(String(today || todayISO()) + 'T00:00:00');
+  if (isNaN(then.getTime()) || isNaN(now.getTime())) return null;
+  return Math.max(0, Math.round((now - then) / 86400000));
+}
+
+function quoteRow(quote) {
+  const db = load();
+  const item = db.items.find(row => row.id === quote.item_id);
+  const supplier = db.suppliers.find(row => row.id === quote.supplier_id);
+  const age = daysSince(quote.date);
+  const factor = toNum(quote.factor) || 1;
+  const basePrice = r2(toNum(quote.unit_price));
+
+  return {
+    id: quote.id,
+    date: quote.date,
+    item_code: item ? item.code : '',
+    item_name: item ? item.name : '',
+    unit: item ? item.unit : '',
+    supplier_code: supplier ? supplier.code : '',
+    supplier_name: supplier ? supplier.name : '',
+    pack_unit: quote.unit || (item ? item.unit : ''),
+    pack_factor: factor,
+    price_per_kg: basePrice,
+    pack_price: r2(basePrice * factor),
+    shipping: quote.shipping === null || quote.shipping === undefined ? null : r2(toNum(quote.shipping)),
+    shipping_known: !(quote.shipping === null || quote.shipping === undefined),
+    age_days: age,
+    stale: age !== null && age > QUOTE_STALE_DAYS,
+    notes: quote.notes || null,
+    created_at: quote.created_at || null,
+  };
+}
+
+function listSupplierQuotes() {
+  const db = load();
+  return (db.supplier_quotes || [])
+    .slice()
+    .sort((a, b) => (a.date === b.date ? b.id - a.id : (a.date < b.date ? 1 : -1)))
+    .map(quoteRow);
+}
+
+function createSupplierQuote(body) {
+  const db = load();
+  const date = String(body.date || '').trim() || todayISO();
+  const supplier = getSupplier(body.supplier || '');
+  const item = getItem(body.item || '');
+
+  const unitName = String(body.unit || item.unit || '').trim();
+  const factor = factorFor(item, unitName);
+
+  const price = toNum(body.price);
+  if (price <= 0) fail('سعر العرض لازم يكون أكبر من صفر');
+
+  const rawShipping = body.shipping;
+  const shipping = rawShipping === '' || rawShipping === null || rawShipping === undefined
+    ? null
+    : toNum(rawShipping);
+  if (shipping !== null && shipping < 0) fail('الشحن مش ممكن يكون بالسالب');
+
+  const basePrice = factor ? price / factor : price;
+
+  const quote = insert('supplier_quotes', {
+    date: date,
+    supplier_id: supplier.id,
+    item_id: item.id,
+    unit: unitName,
+    factor: factor,
+    unit_price: basePrice,
+    shipping: shipping,
+    notes: body.notes || null,
+    created_at: stamp(),
+  });
+  save();
+  return quoteRow(quote);
+}
+
+function deleteSupplierQuote(quoteId) {
+  const db = load();
+  const list = db.supplier_quotes || [];
+  const index = list.findIndex(row => row.id === Number(quoteId));
+  if (index === -1) fail('مفيش عرض سعر بالرقم ' + quoteId);
+  list.splice(index, 1);
+  save();
+  return { deleted: true, id: Number(quoteId) };
+}
+
+// الأحدث بيكسب: نفس اليوم → العرض المسجل أحدث
+function newerOffer(a, b) {
+  if (a.date !== b.date) return a.date > b.date;
+  const rank = row => (row.source === 'quote' ? 1 : 0);
+  if (rank(a) !== rank(b)) return rank(a) > rank(b);
+  return (a.quote_id || a.purchase_id || 0) >= (b.quote_id || b.purchase_id || 0);
+}
+
 function purchaseOffers() {
   const db = load();
   const offers = [];
@@ -2108,13 +2215,18 @@ function purchaseOffers() {
     const extras = toNum(purchase.shipping) + toNum(purchase.packaging) + toNum(purchase.other_costs);
 
     offers.push({
+      source: 'invoice',
+      label: 'شراء',
       item_code: item.code,
       item_name: item.name,
       unit: item.unit,
       supplier_code: supplier.code,
       supplier_name: supplier.name,
       date: purchase.date,
+      age_days: daysSince(purchase.date),
+      stale: (daysSince(purchase.date) || 0) > QUOTE_STALE_DAYS,
       purchase_id: purchase.id,
+      ref: 'فاتورة ' + purchase.number,
       pack_unit: line.unit || item.unit,
       pack_factor: factor,
       pack_price: r2(price * factor),
@@ -2127,17 +2239,58 @@ function purchaseOffers() {
     });
   }
 
-  // الأحدث بس لكل (صنف + مورد + حجم عبوة)
+  // عروض أسعار الموردين: نفس شكل العرض بالظبط، بس من غير فاتورة
+  for (const quote of (db.supplier_quotes || [])) {
+    const row = quoteRow(quote);
+    if (!row.item_code || !row.supplier_code || row.price_per_kg <= 0) continue;
+    offers.push({
+      source: 'quote',
+      label: 'عرض سعر',
+      item_code: row.item_code,
+      item_name: row.item_name,
+      unit: row.unit,
+      supplier_code: row.supplier_code,
+      supplier_name: row.supplier_name,
+      date: row.date,
+      age_days: row.age_days,
+      stale: row.stale,
+      quote_id: row.id,
+      ref: 'عرض سعر ' + row.date,
+      pack_unit: row.pack_unit,
+      pack_factor: row.pack_factor,
+      pack_price: row.pack_price,
+      price_per_kg: row.price_per_kg,
+      packs: null,
+      line_qty: null,
+      shipping: row.shipping === null ? 0 : row.shipping,
+      shipping_known: row.shipping_known,
+    });
+  }
+
+  // الأحدث بس لكل (صنف + مورد + حجم عبوة) — والقديم بيروح للسجل
   const latest = {};
+  const history = [];
   for (const offer of offers) {
     const key = offer.item_code + '|' + offer.supplier_code + '|' + offer.pack_factor;
     const old = latest[key];
-    if (!old || offer.date > old.date || (offer.date === old.date && offer.purchase_id >= old.purchase_id)) {
+    if (!old) {
       latest[key] = offer;
+    } else if (newerOffer(offer, old)) {
+      history.push(old);
+      latest[key] = offer;
+    } else {
+      history.push(offer);
     }
   }
 
-  return { offers: Object.keys(latest).map(key => latest[key]) };
+  history.sort((a, b) => (a.date === b.date ? 0 : (a.date < b.date ? 1 : -1)));
+
+  return {
+    offers: Object.keys(latest).map(key => latest[key]),
+    history: history.slice(0, 80),
+    history_count: history.length,
+    stale_days: QUOTE_STALE_DAYS,
+  };
 }
 
 function agedDebts(asOf) {
@@ -2995,7 +3148,7 @@ const APPS = [
   { key: 'items', name: 'الأصناف', icon: '📦', order: 20, screens: [['الأصناف', 'items']] },
   { key: 'people', name: 'العملاء والموردون', icon: '👥', order: 30, screens: [['العملاء والموردون', 'people']] },
   { key: 'sales', name: 'المبيعات', icon: '🧾', order: 40, screens: [['فاتورة بيع', 'sale'], ['العروض والأوامر', 'docs'], ['الفواتير', 'invoices'], ['المرتجعات والتالف', 'returns']] },
-  { key: 'purchases', name: 'المشتريات', icon: '🚚', order: 50, screens: [['قرّر شراءك', 'decide'], ['فاتورة شراء', 'purchase']] },
+  { key: 'purchases', name: 'المشتريات', icon: '🚚', order: 50, screens: [['قرّر شراءك', 'decide'], ['عروض الموردين', 'quotes'], ['فاتورة شراء', 'purchase']] },
   { key: 'inventory', name: 'المخزن', icon: '🏬', order: 60, screens: [['المخزن', 'warehouse']] },
   { key: 'treasury', name: 'الخزينة والفلوس', icon: '💰', order: 70, screens: [['التحصيل والفلوس', 'money']] },
   { key: 'reports', name: 'التقارير', icon: '📊', order: 80, screens: [['التقارير', 'reports']] },
@@ -3090,6 +3243,10 @@ const ROUTES = {
     delete changes.code;
     return updateItem(code, changes);
   },
+
+  'GET /supplier-quotes': () => listSupplierQuotes(),
+  'POST /supplier-quotes': body => createSupplierQuote(body),
+  'POST /supplier-quotes/delete': body => deleteSupplierQuote(Number(body.id || 0)),
 
   'GET /customers': () => listCustomers(),
   'POST /customers': body => addCustomer(body),

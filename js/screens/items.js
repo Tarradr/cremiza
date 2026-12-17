@@ -62,7 +62,8 @@ window.Screens.items = {
             : ''),
           item.sale_price ? num(item.sale_price) : '<span class="muted">—</span>',
           num(item.reorder_level, 'qty'),
-          '<button class="btn small ghost" data-edit="' + esc(item.code) + '">تعديل</button>',
+          '<button class="btn small ghost" data-edit="' + esc(item.code) + '">تعديل</button>' +
+          '<button class="btn small ghost" data-quote="' + esc(item.code) + '">عرض سعر</button>',
         ],
       }));
 
@@ -102,6 +103,17 @@ window.Screens.items = {
           editingCode = button.dataset.edit;
           paint();
           window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+
+      // تسجيل عرض سعر مورد للصنف ده
+      view.querySelectorAll('[data-quote]').forEach(button => {
+        button.addEventListener('click', () => {
+          try {
+            window.localStorage.setItem('cremiza_prefill_quote',
+              JSON.stringify({ item: button.dataset.quote }));
+          } catch (error) {}
+          go('quotes');
         });
       });
 
