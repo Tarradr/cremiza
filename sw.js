@@ -9,7 +9,7 @@
   لوحده، واللي ميتحملش بيتخطى من غير ما يوقف الباقي.
 */
 
-const CACHE = 'cremiza-v13';
+const CACHE = 'cremiza-v14';
 
 const SHELL = [
   './',
@@ -99,10 +99,17 @@ self.addEventListener('fetch', event => {
 
   // صفحات وملفات الواجهة: الشبكة الأول (عشان التحديث يوصل مع بعضه)،
   // ولو مفيش نت بنفتح من المحفوظ.
-  // cache: 'no-store' عشان المتصفح ميجيبش نسخة قديمة من كاش HTTP
-  // (جيت هب بيحفظ الصفحة ١٠ دقايق) — التحديث لازم يوصل فورًا.
+  // الملفات (js/css) بنطلبها بعنوان فيه رقم النسخة، عشان المتصفح أو
+  // جيت هب ميجيبوش نسخة قديمة من الكاش — التحديث لازم يوصل فورًا.
+  let target = request;
+  if (/\.(js|css)$/i.test(url.pathname)) {
+    const fresh = new URL(request.url);
+    fresh.searchParams.set('sw', CACHE);
+    target = fresh.toString();
+  }
+
   event.respondWith(
-    fetch(request, { cache: 'no-store' })
+    fetch(target, { cache: 'no-store' })
       .then(response => {
         if (response && response.ok) {
           const copy = response.clone();
