@@ -9,7 +9,7 @@
   لوحده، واللي ميتحملش بيتخطى من غير ما يوقف الباقي.
 */
 
-const CACHE = 'cremiza-v16';
+const CACHE = 'cremiza-v17';
 
 const SHELL = [
   './',
@@ -25,6 +25,7 @@ const SHELL = [
   './js/app.js',
   './js/screens/dashboard.js',
   './js/screens/sale.js',
+  './js/screens/decide.js',
   './js/screens/purchase.js',
   './js/screens/warehouse.js',
   './js/screens/invoices.js',

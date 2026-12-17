@@ -2943,7 +2943,7 @@ const APPS = [
   { key: 'items', name: 'الأصناف', icon: '📦', order: 20, screens: [['الأصناف', 'items']] },
   { key: 'people', name: 'العملاء والموردون', icon: '👥', order: 30, screens: [['العملاء والموردون', 'people']] },
   { key: 'sales', name: 'المبيعات', icon: '🧾', order: 40, screens: [['فاتورة بيع', 'sale'], ['العروض والأوامر', 'docs'], ['الفواتير', 'invoices'], ['المرتجعات والتالف', 'returns']] },
-  { key: 'purchases', name: 'المشتريات', icon: '🚚', order: 50, screens: [['فاتورة شراء', 'purchase']] },
+  { key: 'purchases', name: 'المشتريات', icon: '🚚', order: 50, screens: [['قرّر شراءك', 'decide'], ['فاتورة شراء', 'purchase']] },
   { key: 'inventory', name: 'المخزن', icon: '🏬', order: 60, screens: [['المخزن', 'warehouse']] },
   { key: 'treasury', name: 'الخزينة والفلوس', icon: '💰', order: 70, screens: [['التحصيل والفلوس', 'money']] },
   { key: 'reports', name: 'التقارير', icon: '📊', order: 80, screens: [['التقارير', 'reports']] },

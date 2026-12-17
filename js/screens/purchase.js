@@ -449,6 +449,32 @@ window.Screens.purchase = {
 
     addLine();
     recalc();
+
+    // فاتورة جاهزة جاية من «قرّر شراءك»
+    try {
+      const raw = window.localStorage.getItem('cremiza_prefill_purchase');
+      if (raw) {
+        window.localStorage.removeItem('cremiza_prefill_purchase');
+        const prefill = JSON.parse(raw);
+        if (prefill && Array.isArray(prefill.lines) && prefill.lines.length) {
+          if (prefill.supplier) form.supplier.value = prefill.supplier;
+          linesBox.innerHTML = '';
+          for (const line of prefill.lines) {
+            addLine();
+            const row = linesBox.lastElementChild;
+            const itemSelect = row.querySelector('.item-select');
+            itemSelect.value = line.item;
+            itemSelect.dispatchEvent(new Event('change'));
+            const unitSelect = row.querySelector('.unit-select');
+            if (line.unit) unitSelect.value = line.unit;
+            row.querySelector('.qty-in').value = line.qty;
+            row.querySelector('.price-in').value = line.unit_price;
+          }
+          recalc();
+          toast('الفاتورة جاهزة من «قرّر شراءك» — راجعها واحفظها');
+        }
+      }
+    } catch (error) {}
   },
 };
 
