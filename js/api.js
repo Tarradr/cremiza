@@ -229,6 +229,7 @@ function blank() {
     stock_transfers: [],
     stock_counts: [],
     stock_count_lines: [],
+    attachments: [],
     units: DEFAULT_UNITS.map((name, index) => ({ name: name, position: index, active: 1 })),
     settings: {
       company_name: 'كريميزا',
@@ -1895,6 +1896,179 @@ function itemPrices(code) {
   };
 }
 
+// ============================================================
+// استيراد فواتير من ملف + تصدير كل حاجة
+// ============================================================
+function importInvoices(body) {
+  const payload = body || {};
+  const sales = Array.isArray(payload.sales) ? payload.sales : [];
+  const purchases = Array.isArray(payload.purchases) ? payload.purchases : [];
+  const collections = Array.isArray(payload.collections) ? payload.collections : [];
+
+  if (!sales.length && !purchases.length && !collections.length) {
+    fail('الملف مفيهوش فواتير ولا تحصيلات');
+  }
+
+  const out = {
+    sales: { added: [], rejected: [] },
+    purchases: { added: [], rejected: [] },
+    collections: { added: [], rejected: [] },
+  };
+
+  const sameNumber = (list, number) => list.some(row =>
+    String(row.number || '').trim().toLowerCase() === String(number || '').trim().toLowerCase());
+
+  for (const row of sales) {
+    const number = String((row && row.number) || '').trim();
+    if (!number) {
+      out.sales.rejected.push({ number: '', reason: 'من غير رقم فاتورة' });
+      continue;
+    }
+    if (sameNumber(load().sales, number)) {
+      out.sales.rejected.push({ number: number, reason: 'رقم الفاتورة موجود بالفعل' });
+      continue;
+    }
+    try {
+      const saved = createSale(row);
+      out.sales.added.push({ number: saved.number, total: saved.total });
+    } catch (error) {
+      out.sales.rejected.push({ number: number, reason: error.message || String(error) });
+    }
+  }
+
+  for (const row of purchases) {
+    const number = String((row && row.number) || '').trim();
+    if (!number) {
+      out.purchases.rejected.push({ number: '', reason: 'من غير رقم فاتورة' });
+      continue;
+    }
+    if (sameNumber(load().purchases, number)) {
+      out.purchases.rejected.push({ number: number, reason: 'رقم الفاتورة موجود بالفعل' });
+      continue;
+    }
+    try {
+      const saved = createPurchase(row);
+      out.purchases.added.push({ number: saved.number, total: saved.total });
+    } catch (error) {
+      out.purchases.rejected.push({ number: number, reason: error.message || String(error) });
+    }
+  }
+
+  for (const row of collections) {
+    try {
+      const person = getCustomer((row && row.customer) || '');
+      const amount = toNum(row && row.amount);
+      const date = String((row && row.date) || '').trim();
+      const method = checkMethod((row && row.method) || 'نقدي');
+      const dup = load().collections.some(old =>
+        old.date === date && old.customer_id === person.id &&
+        Math.abs(toNum(old.amount) - amount) < 0.009 && old.method === method);
+      if (dup) {
+        out.collections.rejected.push({ date: date, customer: person.code, reason: 'التحصيل مسجل بالفعل' });
+        continue;
+      }
+      addCollection(row);
+      out.collections.added.push({ date: date, customer: person.code, amount: amount });
+    } catch (error) {
+      out.collections.rejected.push({
+        date: String((row && row.date) || ''),
+        customer: String((row && row.customer) || ''),
+        reason: error.message || String(error),
+      });
+    }
+  }
+
+  return out;
+}
+
+function exportData(kind) {
+  const db = load();
+  const wanted = String(kind || 'all');
+
+  const sections = {
+    items: db.items,
+    customers: db.customers,
+    suppliers: db.suppliers,
+    sales: db.sales,
+    sale_lines: db.sale_lines,
+    purchases: db.purchases,
+    purchase_lines: db.purchase_lines,
+    collections: db.collections,
+    supplier_payments: db.supplier_payments,
+    expenses: db.expenses,
+    operating_costs: db.operating_costs,
+    damages: db.damages,
+    sale_returns: db.sale_returns,
+    purchase_returns: db.purchase_returns,
+    batches: db.batches,
+    payment_accounts: db.payment_accounts,
+    settings: db.settings,
+  };
+
+  if (wanted === 'all') {
+    return { type: 'cremiza-data', version: 1, generated_at: stamp(), data: sections };
+  }
+
+  if (!(wanted in sections)) fail('مفيش قسم اسمه «' + wanted + '»');
+  return {
+    type: 'cremiza-' + wanted,
+    version: 1,
+    generated_at: stamp(),
+    count: Array.isArray(sections[wanted]) ? sections[wanted].length : 1,
+    items: sections[wanted],
+  };
+}
+
+function exportReports() {
+  const month = todayISO().slice(0, 7);
+  return {
+    type: 'cremiza-reports',
+    version: 1,
+    generated_at: stamp(),
+    month: month,
+    day: reportDay(todayISO()),
+    month_summary: reportMonth(month),
+    balances: reportBalances(),
+    stock_value: reportStockValue(),
+    supplier_prices: supplierPriceComparison({ flag_percent: 10 }),
+    aged_debts: agedDebts(todayISO()),
+    cash_flow: cashFlow(6),
+  };
+}
+
+function listAttachments() {
+  return load().attachments.slice().sort((a, b) => (a.id < b.id ? 1 : -1));
+}
+
+function addAttachmentMeta(body) {
+  const row = body || {};
+  const kind = String(row.kind || '').trim();
+  if (['purchase', 'expense', 'collection', 'sale', 'other'].indexOf(kind) === -1) {
+    fail('نوع المستند مش معروف');
+  }
+  const created = insert('attachments', {
+    kind: kind,
+    ref_id: row.ref_id === null || row.ref_id === undefined ? null : Number(row.ref_id),
+    ref_label: row.ref_label || null,
+    name: String(row.name || 'مرفق').slice(0, 120),
+    mime: row.mime || '',
+    size: toNum(row.size),
+    created_at: stamp(),
+  });
+  save();
+  return created;
+}
+
+function removeAttachmentMeta(id) {
+  const db = load();
+  const wanted = Number(id);
+  const before = db.attachments.length;
+  db.attachments = db.attachments.filter(row => Number(row.id) !== wanted);
+  if (db.attachments.length === before) fail('المرفق مش موجود');
+  save();
+  return { removed: true };
+}
+
 function agedDebts(asOf) {
   const db = load();
   const stampDate = String(asOf || todayISO());
@@ -2757,6 +2931,7 @@ const APPS = [
   { key: 'reps', name: 'المندوبين', icon: '🧑‍💼', order: 75, screens: [['المندوبين', 'reps']] },
   { key: 'users', name: 'المستخدمون', icon: '🔒', order: 85, screens: [['المستخدمون', 'users']] },
   { key: 'companies', name: 'الشركات', icon: '🏢', order: 87, screens: [['الشركات', 'companies']] },
+  { key: 'files', name: 'الملفات والاستيراد', icon: '📎', order: 65, screens: [['الملفات والاستيراد', 'files']] },
   { key: 'settings', name: 'الإعدادات', icon: '⚙️', order: 90, screens: [['الإعدادات', 'settings']] },
 ];
 
@@ -2832,6 +3007,12 @@ const ROUTES = {
   'GET /items/get': q => getItem(q.code || ''),
   'POST /items': body => addItem(body),
   'POST /items/import': body => importItems(body),
+  'POST /invoices/import': body => importInvoices(body),
+  'GET /export': q => exportData(q.kind),
+  'GET /export/reports': () => exportReports(),
+  'GET /attachments': () => listAttachments(),
+  'POST /attachments': body => addAttachmentMeta(body),
+  'POST /attachments/remove': body => removeAttachmentMeta(body.id),
   'POST /items/update': body => {
     const code = body.code;
     const changes = Object.assign({}, body);
