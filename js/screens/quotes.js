@@ -224,6 +224,7 @@ window.Screens.quotes = {
                 '<button class="btn ghost" type="button" id="dlEach">ملف لكل مورد لوحده</button>' +
                 '<button class="btn ghost" type="button" id="dlAll">ملف واحد بكل الموردين</button>'
               : '') +
+            '<button class="btn ghost" type="button" data-go="files">ارفع ملف عروض</button>' +
           '</div>',
           withQuotes.length ? withQuotes.length + ' مورد عنده عروض' : ''
         );

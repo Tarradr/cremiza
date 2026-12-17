@@ -2185,6 +2185,132 @@ function quoteRow(quote) {
   };
 }
 
+// استيراد ملفات عروض موردين (ملف مورد واحد أو ملف كل الموردين أو كذا ملف مع بعض)
+function importSupplierQuotes(body) {
+  const db = load();
+  const payload = body || {};
+  const files = Array.isArray(payload.files)
+    ? payload.files
+    : (Array.isArray(payload.suppliers) ? [payload] : [payload]);
+
+  const out = {
+    files: 0,
+    added: [],
+    skipped: [],
+    suppliers_created: [],
+    added_count: 0,
+    skipped_count: 0,
+  };
+
+  // الملف ممكن يكون مورد واحد، أو كل الموردين
+  function groupsOf(file) {
+    if (file && Array.isArray(file.suppliers)) {
+      return file.suppliers.filter(inner => inner && inner.supplier && Array.isArray(inner.quotes));
+    }
+    if (file && file.supplier && Array.isArray(file.quotes)) return [file];
+    return [];
+  }
+
+  for (const file of files) {
+    const groups = groupsOf(file);
+    if (!groups.length) {
+      out.skipped.push({ reason: 'الملف مش ملف عروض موردين', supplier: '', item: '', date: '' });
+      continue;
+    }
+    out.files += 1;
+
+    for (const group of groups) {
+      const code = String((group.supplier && group.supplier.code) || '').trim().toUpperCase();
+      const name = String((group.supplier && group.supplier.name) || '').trim();
+      if (!code) {
+        out.skipped.push({ reason: 'المورد من غير كود', supplier: '', item: '', date: '' });
+        continue;
+      }
+
+      let supplier = db.suppliers.find(row => row.code === code);
+      if (!supplier) {
+        supplier = insert('suppliers', {
+          code: code,
+          name: name || code,
+          phone: (group.supplier && group.supplier.phone) || null,
+          address: null,
+          opening_balance: 0,
+          active: 1,
+          created_at: stamp(),
+        });
+        out.suppliers_created.push(code);
+      }
+
+      for (const raw of group.quotes) {
+        const itemCode = String((raw && raw.item_code) || '').trim().toUpperCase();
+        const date = String((raw && raw.date) || '').trim();
+        const price = toNum(raw && raw.price_per_kg);
+        const item = db.items.find(row => row.code === itemCode);
+        const unitName = String((raw && (raw.pack_unit || raw.unit)) || (item ? item.unit : '')).trim();
+
+        if (!item) {
+          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'الصنف مش موجود في الأصناف' });
+          continue;
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'تاريخ العرض مش سليم' });
+          continue;
+        }
+        if (price <= 0) {
+          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'سعر الكيلو مش سليم' });
+          continue;
+        }
+
+        let factor = 1;
+        try {
+          factor = factorFor(item, unitName);
+        } catch (error) {
+          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'الوحدة «' + unitName + '» مش على الصنف' });
+          continue;
+        }
+
+        const shipping = raw.shipping === null || raw.shipping === undefined || raw.shipping === ''
+          ? null
+          : toNum(raw.shipping);
+        if (shipping !== null && shipping < 0) {
+          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'الشحن بالسالب' });
+          continue;
+        }
+
+        // نفس العرض بالظبط متسجل قبل كده؟ (مهم لو الملف اترفع تاني)
+        const duplicate = (db.supplier_quotes || []).some(row =>
+          row.supplier_id === supplier.id &&
+          row.item_id === item.id &&
+          String(row.unit || '') === unitName &&
+          row.date === date &&
+          Math.abs(toNum(row.unit_price) - price) < 0.005);
+        if (duplicate) {
+          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'متسجل قبل كده' });
+          continue;
+        }
+
+        insert('supplier_quotes', {
+          date: date,
+          supplier_id: supplier.id,
+          item_id: item.id,
+          unit: unitName,
+          factor: factor,
+          unit_price: price,
+          shipping: shipping,
+          notes: raw.notes || null,
+          created_at: stamp(),
+        });
+        out.added.push({ supplier: code, item: itemCode, date: date, price_per_kg: r2(price) });
+      }
+    }
+  }
+
+  save();
+  out.added_count = out.added.length;
+  out.skipped_count = out.skipped.length;
+  return out;
+}
+
 // ملف JSON لعروض مورد واحد — ينفع يتبعت للمورد نفسه أو يتراجع بره البرنامج
 function supplierQuotesExport(supplierCode) {
   const db = load();
@@ -3354,6 +3480,7 @@ const ROUTES = {
   'POST /supplier-quotes/delete': body => deleteSupplierQuote(Number(body.id || 0)),
   'GET /export/supplier-quotes': q => supplierQuotesExport(q.supplier),
   'GET /export/supplier-quotes-all': () => supplierQuotesExportAll(),
+  'POST /supplier-quotes/import': body => importSupplierQuotes(body),
 
   'GET /customers': () => listCustomers(),
   'POST /customers': body => addCustomer(body),

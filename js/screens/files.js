@@ -104,6 +104,20 @@ window.Screens.files = {
             '<button class="btn" id="invoiceImportBtn" type="button" disabled>استورد الفواتير</button>' +
           '</div>',
           'بيع · شراء · تحصيلات'
+        ) +
+        card('استيراد عروض موردين من ملف JSON',
+          '<p class="muted" style="font-size:12.5px">نفس الملفات اللي بتنزل من «عروض الموردين» — ملف مورد واحد ' +
+            'أو ملف كل الموردين، وتقدر تختار أكتر من ملف مرة واحدة. الصنف لازم يكون موجود بنفس الكود، ' +
+            'والمورد الجديد بيتضاف لوحده. اللي متسجل قبل كده بيتخطى — مفيش عرض بيتكرر.</p>' +
+          '<div class="form-grid">' +
+            field('الملفات', '<input type="file" name="quotesFiles" accept=".json,application/json" multiple>') +
+          '</div>' +
+          '<div id="quotesPreview" style="margin-top:10px"></div>' +
+          '<div class="card-foot">' +
+            '<button class="btn ghost" id="quotesPreviewBtn" type="button">معاينة</button>' +
+            '<button class="btn" id="quotesImportBtn" type="button" disabled>استورد العروض</button>' +
+          '</div>',
+          'عروض موردين — مش فواتير'
         );
     }
 
@@ -446,6 +460,143 @@ window.Screens.files = {
           } finally {
             invoiceImportBtn.disabled = false;
             invoiceImportBtn.textContent = 'استورد الفواتير';
+          }
+        });
+      }
+
+      // ---------- استيراد عروض موردين ----------
+      const quotesInput = box.querySelector('[name="quotesFiles"]');
+      const quotesBox = box.querySelector('#quotesPreview');
+      const quotesPreviewBtn = box.querySelector('#quotesPreviewBtn');
+      const quotesImportBtn = box.querySelector('#quotesImportBtn');
+      let pendingQuotes = null;
+
+      function flattenQuoteFiles(files) {
+        const groups = [];
+        for (const file of files) {
+          if (file && Array.isArray(file.suppliers)) {
+            for (const inner of file.suppliers) {
+              if (inner && inner.supplier && Array.isArray(inner.quotes)) groups.push(inner);
+            }
+          } else if (file && file.supplier && Array.isArray(file.quotes)) {
+            groups.push(file);
+          }
+        }
+        return groups;
+      }
+
+      if (quotesPreviewBtn) {
+        quotesPreviewBtn.addEventListener('click', async () => {
+          quotesBox.innerHTML = '';
+          quotesImportBtn.disabled = true;
+          pendingQuotes = null;
+
+          const picked = quotesInput && quotesInput.files ? [...quotesInput.files] : [];
+          if (!picked.length) {
+            quotesBox.innerHTML = notice('اختار ملف أو أكتر الأول.', 'warn');
+            return;
+          }
+
+          const parsed = [];
+          for (const file of picked) {
+            try {
+              parsed.push(parseJson(await file.text()));
+            } catch (error) {
+              quotesBox.innerHTML = notice('الملف «' + esc(file.name) + '» مش JSON سليم.', 'bad');
+              return;
+            }
+          }
+
+          const groups = flattenQuoteFiles(parsed);
+          if (!groups.length) {
+            quotesBox.innerHTML = notice('مفيش عروض موردين في الملفات دي — اتأكد إنها الملفات اللي بتنزل من «عروض الموردين».', 'warn');
+            return;
+          }
+
+          const [oldQuotes, items] = await Promise.all([
+            API.get('/supplier-quotes'),
+            API.get('/items'),
+          ]);
+
+          const itemCodes = {};
+          for (const item of items) itemCodes[item.code] = true;
+
+          let total = 0;
+          let dup = 0;
+          let missingItem = 0;
+          const perSupplier = [];
+
+          for (const group of groups) {
+            const code = String((group.supplier && group.supplier.code) || '').trim().toUpperCase();
+            let fresh = 0;
+            for (const raw of group.quotes) {
+              total += 1;
+              const itemCode = String((raw && raw.item_code) || '').trim().toUpperCase();
+              if (!itemCodes[itemCode]) { missingItem += 1; continue; }
+              const isDup = oldQuotes.some(old =>
+                String(old.supplier_code) === code &&
+                String(old.item_code) === itemCode &&
+                String(old.pack_unit || '') === String((raw.pack_unit || raw.unit) || '') &&
+                String(old.date) === String((raw && raw.date) || '') &&
+                Math.abs(Number(old.price_per_kg) - Number(raw && raw.price_per_kg)) < 0.005);
+              if (isDup) dup += 1;
+              else fresh += 1;
+            }
+            perSupplier.push([esc(code || '—'), esc((group.supplier && group.supplier.name) || ''), String(group.quotes.length), String(fresh)]);
+          }
+
+          pendingQuotes = parsed;
+
+          quotesBox.innerHTML =
+            '<div class="rows">' +
+              line('ملفات', String(picked.length)) +
+              line('موردين', String(groups.length)) +
+              line('عروض في الملفات', String(total)) +
+              line('جديد هيتضاف', String(total - dup - missingItem)) +
+              line('متسجل قبل كده (هيتخطى)', String(dup), dup ? 'total' : '') +
+              (missingItem ? line('صنفه مش موجود (هيتخطى)', String(missingItem), 'total') : '') +
+            '</div>' +
+            '<div style="margin-top:10px">' +
+              table(['المورد', 'الاسم', 'عروض', 'جديد'], perSupplier, { hideOnPhone: [1] }) +
+            '</div>';
+
+          quotesImportBtn.disabled = (total - dup - missingItem) === 0;
+        });
+      }
+
+      if (quotesImportBtn) {
+        quotesImportBtn.addEventListener('click', async () => {
+          if (!pendingQuotes) return;
+          quotesImportBtn.disabled = true;
+          quotesImportBtn.textContent = 'بيستورد…';
+          try {
+            const result = await API.post('/supplier-quotes/import', { files: pendingQuotes });
+
+            const skipRows = result.skipped.map(row =>
+              [esc(row.supplier || '—'), esc(row.item || '—'), esc(row.date || '—'), esc(row.reason)]);
+
+            quotesBox.innerHTML =
+              notice('اتضاف ' + result.added_count + ' عرض، واتخطى ' + result.skipped_count + '.',
+                result.added_count ? 'ok' : 'warn') +
+              '<div class="rows" style="margin-top:8px">' +
+                line('عروض اتضافت', String(result.added_count)) +
+                line('اتخطى', String(result.skipped_count), result.skipped_count ? 'total' : '') +
+                (result.suppliers_created.length
+                  ? line('موردين جدد اتضافوا', result.suppliers_created.join(' · '))
+                  : '') +
+              '</div>' +
+              (skipRows.length
+                ? '<div style="margin-top:10px">' + table(['المورد', 'الصنف', 'التاريخ', 'السبب'], skipRows.slice(0, 20), {
+                    hideOnPhone: [2],
+                  }) + '</div>'
+                : '');
+            pendingQuotes = null;
+            toast('الاستيراد خلص');
+          } catch (error) {
+            quotesBox.innerHTML = notice('الاستيراد وقف: ' + esc(error.message), 'bad');
+          } finally {
+            quotesImportBtn.disabled = false;
+            quotesImportBtn.textContent = 'استورد العروض';
           }
         });
       }
