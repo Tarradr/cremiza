@@ -132,6 +132,20 @@ window.QuoteForm = {
   },
 };
 
+// تنزيل ملف JSON من المتصفح
+function downloadJson(name, data) {
+  const text = JSON.stringify(data, null, 2);
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 window.Screens.quotes = {
   title: 'عروض الموردين',
 
@@ -187,7 +201,34 @@ window.Screens.quotes = {
 
       const staleCount = quotes.filter(quote => quote.stale).length;
 
-      return card('العروض المسجلة',
+      const withQuotes = suppliers.filter(row => quotes.some(quote => quote.supplier_code === row.code));
+
+      const exportCard = card('ملف كل مورد (JSON)',
+          (withQuotes.length
+            ? '<div class="form-grid">' +
+                field('المورد', '<select name="exportSupplier">' +
+                  withQuotes.map(row => {
+                    const count = quotes.filter(quote => quote.supplier_code === row.code).length;
+                    return '<option value="' + esc(row.code) + '">' + esc(row.code) + ' — ' +
+                      esc(row.name) + ' (' + count + ' عرض)</option>';
+                  }).join('') +
+                '</select>') +
+              '</div>'
+            : notice('لسه مفيش عروض مسجلة تنزلها.', 'warn')) +
+          '<p class="muted" style="font-size:12.5px;margin-top:8px">' +
+            'الملف بيطلع بصيغة JSON: المورد، وكل عرض بسعره وتاريخه وحالته (قديم ولا لسه). ' +
+            'ينفع تراجعه على الكمبيوتر أو تبعته للمورد نفسه.</p>' +
+          '<div class="card-foot" style="flex-wrap:wrap;gap:8px">' +
+            (withQuotes.length
+              ? '<button class="btn" type="button" id="dlSupplier">نزّل ملف المورد</button>' +
+                '<button class="btn ghost" type="button" id="dlEach">ملف لكل مورد لوحده</button>' +
+                '<button class="btn ghost" type="button" id="dlAll">ملف واحد بكل الموردين</button>'
+              : '') +
+          '</div>',
+          withQuotes.length ? withQuotes.length + ' مورد عنده عروض' : ''
+        );
+
+      const listCard = card('العروض المسجلة',
         table(['التاريخ', 'المورد', 'الصنف', 'سعر الكيلو', 'العبوة', 'الشحن', 'الحالة', ''], rows, {
           hideOnPhone: [4, 5],
           empty: 'لسه مفيش عروض مسجلة — سجل أول عرض من الفورم فوق',
@@ -198,6 +239,8 @@ window.Screens.quotes = {
         '<div class="card-foot"><button class="btn" data-go="decide">روح «قرّر شراءك»</button></div>',
         quotes.length + ' عرض مسجل'
       );
+
+      return listCard + exportCard;
     }
 
     function paint() {
@@ -214,6 +257,59 @@ window.Screens.quotes = {
         quotes = await API.get('/supplier-quotes');
         paint();
       });
+
+      const dlOne = view.querySelector('#dlSupplier');
+      if (dlOne) {
+        dlOne.addEventListener('click', async () => {
+          const code = inputValue(view, 'exportSupplier');
+          if (!code) return;
+          dlOne.disabled = true;
+          try {
+            const data = await API.get('/export/supplier-quotes', { supplier: code });
+            downloadJson('cremiza-quotes-' + code + '-' + today() + '.json', data);
+            toast('اتنزّل ملف ' + code + ' — ' + data.count + ' عرض');
+          } catch (error) {
+            toast('مش قادر أنزّل الملف: ' + error.message, 'bad');
+          }
+          dlOne.disabled = false;
+        });
+      }
+
+      const dlEach = view.querySelector('#dlEach');
+      if (dlEach) {
+        dlEach.addEventListener('click', async () => {
+          const codes = [...view.querySelectorAll('[name="exportSupplier"] option')].map(o => o.value);
+          dlEach.disabled = true;
+          let done = 0;
+          for (const code of codes) {
+            try {
+              const data = await API.get('/export/supplier-quotes', { supplier: code });
+              downloadJson('cremiza-quotes-' + code + '-' + today() + '.json', data);
+              done += 1;
+            } catch (error) {
+              toast('مش قادر أنزّل ملف ' + code + ': ' + error.message, 'bad');
+            }
+            await new Promise(r => setTimeout(r, 400));
+          }
+          dlEach.disabled = false;
+          toast('اتنزّل ' + done + ' ملف — ملف لكل مورد');
+        });
+      }
+
+      const dlAll = view.querySelector('#dlAll');
+      if (dlAll) {
+        dlAll.addEventListener('click', async () => {
+          dlAll.disabled = true;
+          try {
+            const data = await API.get('/export/supplier-quotes-all');
+            downloadJson('cremiza-suppliers-quotes-' + today() + '.json', data);
+            toast('اتنزّل ملف فيه ' + data.suppliers_count + ' مورد');
+          } catch (error) {
+            toast('مش قادر أنزّل الملف: ' + error.message, 'bad');
+          }
+          dlAll.disabled = false;
+        });
+      }
 
       view.querySelectorAll('[data-del]').forEach(button => {
         button.addEventListener('click', async () => {

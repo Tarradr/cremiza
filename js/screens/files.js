@@ -200,6 +200,7 @@ window.Screens.files = {
         ['purchases', 'فواتير الشراء'],
         ['collections', 'التحصيلات'],
         ['expenses', 'المصاريف'],
+        ['supplier_quotes', 'عروض الموردين'],
       ];
 
       const buttons = sections.map(pair =>

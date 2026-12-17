@@ -2185,6 +2185,62 @@ function quoteRow(quote) {
   };
 }
 
+// ملف JSON لعروض مورد واحد — ينفع يتبعت للمورد نفسه أو يتراجع بره البرنامج
+function supplierQuotesExport(supplierCode) {
+  const db = load();
+  const supplier = getSupplier(supplierCode);
+  const rows = (db.supplier_quotes || [])
+    .filter(quote => quote.supplier_id === supplier.id)
+    .map(quoteRow)
+    .sort((a, b) => (a.item_code === b.item_code
+      ? (a.date < b.date ? 1 : -1)
+      : String(a.item_code).localeCompare(String(b.item_code))));
+
+  return {
+    type: 'cremiza-supplier-quotes',
+    version: 1,
+    generated_at: stamp(),
+    supplier: { code: supplier.code, name: supplier.name, phone: supplier.phone || null },
+    count: rows.length,
+    quotes: rows.map(row => ({
+      date: row.date,
+      age_days: row.age_days,
+      stale: row.stale,
+      item_code: row.item_code,
+      item_name: row.item_name,
+      unit: row.unit,
+      pack_unit: row.pack_unit,
+      pack_factor: row.pack_factor,
+      price_per_kg: row.price_per_kg,
+      pack_price: row.pack_price,
+      shipping: row.shipping,
+      shipping_known: row.shipping_known,
+      notes: row.notes,
+    })),
+  };
+}
+
+// ملف واحد فيه كل الموردين اللي عندهم عروض
+function supplierQuotesExportAll() {
+  const db = load();
+  const suppliers = [];
+
+  for (const supplier of db.suppliers) {
+    const rows = (db.supplier_quotes || []).filter(quote => quote.supplier_id === supplier.id);
+    if (!rows.length) continue;
+    suppliers.push(supplierQuotesExport(supplier.code));
+  }
+
+  return {
+    type: 'cremiza-suppliers-quotes',
+    version: 1,
+    generated_at: stamp(),
+    suppliers_count: suppliers.length,
+    quotes_count: suppliers.reduce((sum, row) => sum + row.count, 0),
+    suppliers: suppliers,
+  };
+}
+
 function listSupplierQuotes() {
   const db = load();
   return (db.supplier_quotes || [])
@@ -3296,6 +3352,8 @@ const ROUTES = {
   'GET /supplier-quotes': () => listSupplierQuotes(),
   'POST /supplier-quotes': body => createSupplierQuote(body),
   'POST /supplier-quotes/delete': body => deleteSupplierQuote(Number(body.id || 0)),
+  'GET /export/supplier-quotes': q => supplierQuotesExport(q.supplier),
+  'GET /export/supplier-quotes-all': () => supplierQuotesExportAll(),
 
   'GET /customers': () => listCustomers(),
   'POST /customers': body => addCustomer(body),
