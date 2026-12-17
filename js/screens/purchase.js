@@ -169,15 +169,18 @@ window.Screens.purchase = {
       // الوحدات بتاعة الصنف: وحدة المخزن والوحدة الكبيرة
       const itemSelect = row.querySelector('.item-select');
       const unitSelect = row.querySelector('.unit-select');
-      const syncUnits = () => {
-        fillUnitSelect(unitSelect, itemByCode[itemSelect.value]);
+      // اسم خانة السعر بيتغيّر مع الوحدة المختارة (كيلو / شيكارة)
+      const updatePriceLabel = () => {
         const item = itemByCode[itemSelect.value];
         const label = row.querySelector('.price-label');
-        if (label) {
-          const chosen = unitSelect.value;
-          const isPack = item && item.pack_unit && chosen === item.pack_unit;
-          label.textContent = isPack ? 'سعر ' + item.pack_unit : 'سعر ' + ((item && item.unit) || 'الكيلو');
-        }
+        if (!label) return;
+        const isPack = item && item.pack_unit && unitSelect.value === item.pack_unit;
+        label.textContent = isPack ? 'سعر ' + item.pack_unit : 'سعر ' + ((item && item.unit) || 'الكيلو');
+      };
+
+      const syncUnits = () => {
+        fillUnitSelect(unitSelect, itemByCode[itemSelect.value]);
+        updatePriceLabel();
       };
       syncUnits();
       itemSelect.addEventListener('change', () => {
@@ -186,7 +189,7 @@ window.Screens.purchase = {
         updateCompare(row);
       });
       unitSelect.addEventListener('change', () => {
-        syncUnits();
+        updatePriceLabel();
         recalc();
         updateCompare(row);
       });
