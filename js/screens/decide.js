@@ -141,12 +141,12 @@ window.Screens.decide = {
       const cards = [];
 
       for (const code of picked) {
-        const qty = Number(chosen[code]) || 0;
+        const needQty = Number(chosen[code]) || 0;
         const item = itemByCode[code] || {};
         const itemOffers = offers
           .filter(offer => offer.item_code === code)
           .map(offer => {
-            const cost = costOf(offer, qty);
+            const cost = costOf(offer, needQty);
             return Object.assign({}, offer, {
               cost: cost,
               known: shippingKnown(offer),
@@ -182,7 +182,7 @@ window.Screens.decide = {
 
         cards.push(card('مقارنة: ' + (item.name || code),
           '<div class="rows">' +
-            line('الكمية المطلوبة', qty(qty) + ' ' + esc(item.unit || '')) +
+            line('الكمية المطلوبة', qty(needQty) + ' ' + esc(item.unit || '')) +
             (ranked.length
               ? line('أفضل عرض', esc(ranked[0].supplier_name) + ' — ' + num(ranked[0].cost.total))
               : '') +
@@ -227,12 +227,12 @@ window.Screens.decide = {
 
       const bySupplier = {};
       for (const code of picked) {
-        const qty = Number(chosen[code]) || 0;
+        const needQty = Number(chosen[code]) || 0;
         const item = itemByCode[code] || {};
         const candidates = offers
           .filter(offer => offer.item_code === code)
           .map(offer => {
-            const cost = costOf(offer, qty);
+            const cost = costOf(offer, needQty);
             return Object.assign({}, offer, { cost: cost, known: shippingKnown(offer) });
           })
           .filter(offer => offer.known)
@@ -245,7 +245,7 @@ window.Screens.decide = {
         });
         entry.lines.push({
           item: code,
-          qty: qty,
+          qty: needQty,
           unit_price: best.price_per_kg,
           unit: item.unit || 'كجم',
         });
@@ -328,15 +328,15 @@ window.Screens.decide = {
 
           const lines = [];
           for (const code of picked) {
-            const qty = Number(chosen[code]) || 0;
+            const needQty = Number(chosen[code]) || 0;
             const item = itemByCode[code] || {};
             const best = offers
               .filter(offer => offer.item_code === code && offer.supplier_code === supplierCode)
-              .map(offer => Object.assign({}, offer, { cost: costOf(offer, qty), known: shippingKnown(offer) }))
+              .map(offer => Object.assign({}, offer, { cost: costOf(offer, needQty), known: shippingKnown(offer) }))
               .filter(offer => offer.known)
               .sort((a, b) => a.cost.total - b.cost.total)[0];
             if (!best) continue;
-            lines.push({ item: code, qty: qty, unit_price: best.price_per_kg, unit: item.unit || 'كجم' });
+            lines.push({ item: code, qty: needQty, unit_price: best.price_per_kg, unit: item.unit || 'كجم' });
           }
 
           if (!lines.length) {
