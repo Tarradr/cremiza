@@ -513,13 +513,25 @@ window.Screens.files = {
             return;
           }
 
-          const [oldQuotes, items] = await Promise.all([
+          const [oldQuotes, items, suppliers] = await Promise.all([
             API.get('/supplier-quotes'),
             API.get('/items'),
+            API.get('/suppliers'),
           ]);
 
           const itemCodes = {};
           for (const item of items) itemCodes[item.code] = true;
+
+          const flat = text => String(text || '').replace(/\s+/g, ' ').trim();
+          function resolveSupplier(group) {
+            const code = String((group.supplier && group.supplier.code) || '').trim().toUpperCase();
+            const name = String((group.supplier && group.supplier.name) || '').trim();
+            const byCode = code ? suppliers.find(row => row.code === code) : null;
+            if (byCode) return { code: byCode.code, name: byCode.name, isNew: false };
+            const byName = name ? suppliers.find(row => flat(row.name) === flat(name)) : null;
+            if (byName) return { code: byName.code, name: byName.name, isNew: false };
+            return { code: code, name: name, isNew: true };
+          }
 
           let total = 0;
           let dup = 0;
@@ -527,7 +539,8 @@ window.Screens.files = {
           const perSupplier = [];
 
           for (const group of groups) {
-            const code = String((group.supplier && group.supplier.code) || '').trim().toUpperCase();
+            const who = resolveSupplier(group);
+            const code = who.code;
             let fresh = 0;
             for (const raw of group.quotes) {
               total += 1;
@@ -542,7 +555,12 @@ window.Screens.files = {
               if (isDup) dup += 1;
               else fresh += 1;
             }
-            perSupplier.push([esc(code || '—'), esc((group.supplier && group.supplier.name) || ''), String(group.quotes.length), String(fresh)]);
+            perSupplier.push([
+              esc(code || 'جديد'),
+              esc(who.name || '—') + (who.isNew ? ' <span class="tag">مورد جديد</span>' : ''),
+              String(group.quotes.length),
+              String(fresh),
+            ]);
           }
 
           pendingQuotes = parsed;

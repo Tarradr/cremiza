@@ -2222,15 +2222,21 @@ function importSupplierQuotes(body) {
     for (const group of groups) {
       const code = String((group.supplier && group.supplier.code) || '').trim().toUpperCase();
       const name = String((group.supplier && group.supplier.name) || '').trim();
-      if (!code) {
-        out.skipped.push({ reason: 'المورد من غير كود', supplier: '', item: '', date: '' });
+      if (!code && !name) {
+        out.skipped.push({ reason: 'المورد من غير كود ولا اسم', supplier: '', item: '', date: '' });
         continue;
       }
 
-      let supplier = db.suppliers.find(row => row.code === code);
+      // بنلاقي المورد بالكود الأول، وبعدين بالاسم — عشان الملف اللي جاي من بره
+      // ما يعملش مورد مكرر لو هو متسجل عندك باسمه
+      let supplier = code ? db.suppliers.find(row => row.code === code) : null;
+      if (!supplier && name) {
+        const flat = text => String(text || '').replace(/\s+/g, ' ').trim();
+        supplier = db.suppliers.find(row => flat(row.name) === flat(name));
+      }
       if (!supplier) {
         supplier = insert('suppliers', {
-          code: code,
+          code: code || nextPersonCode('suppliers', 'S'),
           name: name || code,
           phone: (group.supplier && group.supplier.phone) || null,
           address: null,
@@ -2238,8 +2244,9 @@ function importSupplierQuotes(body) {
           active: 1,
           created_at: stamp(),
         });
-        out.suppliers_created.push(code);
+        out.suppliers_created.push(supplier.code);
       }
+      const supplierCode = supplier.code;
 
       for (const raw of group.quotes) {
         const itemCode = String((raw && raw.item_code) || '').trim().toUpperCase();
@@ -2249,15 +2256,15 @@ function importSupplierQuotes(body) {
         const unitName = String((raw && (raw.pack_unit || raw.unit)) || (item ? item.unit : '')).trim();
 
         if (!item) {
-          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'الصنف مش موجود في الأصناف' });
+          out.skipped.push({ supplier: supplierCode, item: itemCode, date: date, reason: 'الصنف مش موجود في الأصناف' });
           continue;
         }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'تاريخ العرض مش سليم' });
+          out.skipped.push({ supplier: supplierCode, item: itemCode, date: date, reason: 'تاريخ العرض مش سليم' });
           continue;
         }
         if (price <= 0) {
-          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'سعر الكيلو مش سليم' });
+          out.skipped.push({ supplier: supplierCode, item: itemCode, date: date, reason: 'سعر الكيلو مش سليم' });
           continue;
         }
 
@@ -2265,7 +2272,7 @@ function importSupplierQuotes(body) {
         try {
           factor = factorFor(item, unitName);
         } catch (error) {
-          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'الوحدة «' + unitName + '» مش على الصنف' });
+          out.skipped.push({ supplier: supplierCode, item: itemCode, date: date, reason: 'الوحدة «' + unitName + '» مش على الصنف' });
           continue;
         }
 
@@ -2273,7 +2280,7 @@ function importSupplierQuotes(body) {
           ? null
           : toNum(raw.shipping);
         if (shipping !== null && shipping < 0) {
-          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'الشحن بالسالب' });
+          out.skipped.push({ supplier: supplierCode, item: itemCode, date: date, reason: 'الشحن بالسالب' });
           continue;
         }
 
@@ -2285,7 +2292,7 @@ function importSupplierQuotes(body) {
           row.date === date &&
           Math.abs(toNum(row.unit_price) - price) < 0.005);
         if (duplicate) {
-          out.skipped.push({ supplier: code, item: itemCode, date: date, reason: 'متسجل قبل كده' });
+          out.skipped.push({ supplier: supplierCode, item: itemCode, date: date, reason: 'متسجل قبل كده' });
           continue;
         }
 
@@ -2300,7 +2307,7 @@ function importSupplierQuotes(body) {
           notes: raw.notes || null,
           created_at: stamp(),
         });
-        out.added.push({ supplier: code, item: itemCode, date: date, price_per_kg: r2(price) });
+        out.added.push({ supplier: supplierCode, item: itemCode, date: date, price_per_kg: r2(price) });
       }
     }
   }
