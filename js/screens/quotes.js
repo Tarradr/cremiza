@@ -39,8 +39,8 @@ window.QuoteForm = {
     return prefill;
   },
 
-  html(items, suppliers, options) {
-    const opts = options || {};
+  html(items, suppliers, opts) {
+    const config = opts || {};
     const state = this.state;
 
     if (!items.length) {
@@ -56,7 +56,7 @@ window.QuoteForm = {
     const supplierOptions = suppliers.map(row => ({ value: row.code, label: row.code + ' — ' + row.name }));
     const itemOptions = items.map(row => ({ value: row.code, label: row.code + ' — ' + row.name }));
 
-    return '<form id="' + esc(opts.formId || 'quoteForm') + '" autocomplete="off">' +
+    return '<form id="' + esc(config.formId || 'quoteForm') + '" autocomplete="off">' +
       '<div class="form-grid">' +
         field('المورد', '<select name="supplier">' +
           options(supplierOptions, state.supplier, suppliers.length ? '' : 'مفيش موردين لسه') +
@@ -73,7 +73,7 @@ window.QuoteForm = {
         field('تاريخ العرض', '<input type="date" name="date" value="' + esc(state.date || today()) + '">') +
         field('ملاحظة', '<input type="text" name="notes" placeholder="مثال: عرض ساري أسبوع">') +
         field('', '<button type="submit" class="btn block">' +
-          esc(opts.button || 'سجل العرض') + '</button>') +
+          esc(config.button || 'سجل العرض') + '</button>') +
       '</div>';
   },
 
