@@ -330,6 +330,86 @@ function factorFor(item, unitName) {
   return 1;
 }
 
+// استيراد أصناف من ملف JSON: بيضيف الجديد بس، ومبيلمسش أي صنف موجود
+function importItems(body) {
+  const db = load();
+  const rows = Array.isArray(body)
+    ? body
+    : (body && Array.isArray(body.items) ? body.items : []);
+
+  if (!rows.length) fail('الملف مفيهوش أي أصناف');
+
+  const unitNames = db.units.map(row => row.name);
+  const existingCodes = {};
+  const existingNames = {};
+  for (const item of db.items) {
+    existingCodes[String(item.code || '').toUpperCase()] = true;
+    existingNames[String(item.name || '').trim()] = true;
+  }
+
+  const added = [];
+  const skipped = [];
+
+  for (const row of rows) {
+    const name = String((row && row.name) || '').trim();
+    let code = String((row && row.code) || '').trim().toUpperCase();
+
+    if (!name) {
+      skipped.push({ code: code, name: '', reason: 'من غير اسم' });
+      continue;
+    }
+
+    if (code && existingCodes[code]) {
+      skipped.push({ code: code, name: name, reason: 'الكود موجود بالفعل' });
+      continue;
+    }
+
+    if (existingNames[name]) {
+      skipped.push({ code: code, name: name, reason: 'الاسم موجود بالفعل' });
+      continue;
+    }
+
+    const unit = String((row && row.unit) || 'كجم').trim() || 'كجم';
+    if (unitNames.indexOf(unit) === -1) {
+      skipped.push({ code: code, name: name, reason: 'الوحدة «' + unit + '» مش معروفة' });
+      continue;
+    }
+
+    if (!code) {
+      code = nextPersonCode('items', 'IM');
+    }
+
+    const salePrice = row && row.sale_price !== null && row.sale_price !== undefined && row.sale_price !== ''
+      ? toNum(row.sale_price)
+      : null;
+
+    insert('items', {
+      code: code,
+      name: name,
+      unit: unit,
+      pack_unit: null,
+      pack_factor: 1,
+      sale_price: salePrice,
+      reorder_level: toNum(row && row.reorder_level),
+      active: 1,
+      created_at: stamp(),
+    });
+
+    existingCodes[code] = true;
+    existingNames[name] = true;
+    added.push({ code: code, name: name, unit: unit });
+  }
+
+  if (added.length) save();
+
+  return {
+    added_count: added.length,
+    skipped_count: skipped.length,
+    added: added,
+    skipped: skipped,
+  };
+}
+
 function addItem(body) {
   const db = load();
   const code = String(body.code || '').trim().toUpperCase();
@@ -2751,6 +2831,7 @@ const ROUTES = {
   'GET /items': () => listItems(),
   'GET /items/get': q => getItem(q.code || ''),
   'POST /items': body => addItem(body),
+  'POST /items/import': body => importItems(body),
   'POST /items/update': body => {
     const code = body.code;
     const changes = Object.assign({}, body);

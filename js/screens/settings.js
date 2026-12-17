@@ -101,6 +101,20 @@ window.Screens.settings = {
         '</div>'
       ) +
       card(
+        'استيراد أصناف من ملف',
+        '<p class="muted" style="font-size:13px">اختار ملف JSON فيه قائمة أصناف (كود واسم ووحدة). ' +
+          'اللي مش موجود بيتضاف، واللي موجود بالفعل بيتخطى — مفيش أي صنف قديم بيتغيّر أو بيتمسح.</p>' +
+        '<div class="form-grid">' +
+          field('ملف الأصناف', '<input type="file" name="itemsFile" accept=".json,application/json">') +
+        '</div>' +
+        '<div id="itemsPreview" style="margin-top:10px"></div>' +
+        '<div class="card-foot">' +
+          '<button class="btn ghost" id="itemsPreviewBtn" type="button">معاينة</button>' +
+          '<button class="btn" id="itemsImportBtn" type="button" disabled>أضف الأصناف</button>' +
+        '</div>',
+        'بيضيف بس — مش بيمسح'
+      ) +
+      card(
         'التطبيق على الموبايل',
         '<div class="rows">' +
           line('الحالة', '<span id="installState">بنتأكد…</span>') +
@@ -221,6 +235,140 @@ window.Screens.settings = {
         if (result.waiting) toast('فيه تحديث نازل — دوس «حدّث دلوقتي» في الشريط اللي فوق');
         else if (result.ok) toast('إنت على أحدث نسخة');
         else toast('مش قادر يفحص التحديث دلوقتي — اتأكد من النت', 'warn');
+      });
+    }
+
+    // ---------- استيراد أصناف ----------
+    const itemsFile = view.querySelector('[name="itemsFile"]');
+    const itemsPreviewBox = view.querySelector('#itemsPreview');
+    const itemsImportBtn = view.querySelector('#itemsImportBtn');
+    const itemsPreviewBtn = view.querySelector('#itemsPreviewBtn');
+    let pendingItems = [];
+
+    function readItemRows(text) {
+      const data = JSON.parse(text);
+      const rows = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
+      if (!rows.length) throw new Error('الملف مفيهوش أي أصناف');
+      return rows;
+    }
+
+    async function previewItems() {
+      itemsPreviewBox.innerHTML = '';
+      itemsImportBtn.disabled = true;
+      pendingItems = [];
+
+      const file = itemsFile && itemsFile.files && itemsFile.files[0];
+      if (!file) {
+        itemsPreviewBox.innerHTML = notice('اختار الملف الأول.', 'warn');
+        return;
+      }
+
+      let rows;
+      try {
+        rows = readItemRows(await file.text());
+      } catch (error) {
+        itemsPreviewBox.innerHTML = notice('مش قادر أقرا الملف: ' + esc(error.message), 'bad');
+        return;
+      }
+
+      const existing = await API.get('/items');
+      const codes = {};
+      const names = {};
+      for (const item of existing) {
+        codes[String(item.code || '').toUpperCase()] = true;
+        names[String(item.name || '').trim()] = true;
+      }
+
+      const fresh = [];
+      const dupes = [];
+      for (const row of rows) {
+        const name = String((row && row.name) || '').trim();
+        const code = String((row && row.code) || '').trim().toUpperCase();
+        if (!name) {
+          dupes.push({ code: code, name: '—', reason: 'من غير اسم' });
+          continue;
+        }
+        if (code && codes[code]) {
+          dupes.push({ code: code, name: name, reason: 'الكود موجود' });
+          continue;
+        }
+        if (names[name]) {
+          dupes.push({ code: code, name: name, reason: 'الاسم موجود' });
+          continue;
+        }
+        fresh.push({ code: code, name: name, unit: String((row && row.unit) || 'كجم') });
+        if (code) codes[code] = true;
+        names[name] = true;
+      }
+
+      pendingItems = rows;
+
+      const freshRows = fresh.slice(0, 20).map(row => [
+        row.code ? '<span class="tag grey">' + esc(row.code) + '</span>' : '<span class="muted">تلقائي</span>',
+        esc(row.name),
+        esc(row.unit),
+      ]);
+
+      const dupeRows = dupes.slice(0, 10).map(row => [
+        row.code ? '<span class="tag grey">' + esc(row.code) + '</span>' : '<span class="muted">—</span>',
+        esc(row.name),
+        esc(row.reason),
+      ]);
+
+      itemsPreviewBox.innerHTML =
+        '<div class="rows">' +
+          line('أصناف في الملف', String(rows.length)) +
+          line('هيتضاف', '<span class="num pos">' + String(fresh.length) + '</span>') +
+          line('موجود وهيتخطى', String(dupes.length), dupes.length ? 'total' : '') +
+        '</div>' +
+        (fresh.length
+          ? '<div style="margin-top:10px">' + table(['الكود', 'الصنف', 'الوحدة'], freshRows, {
+              hideOnPhone: [2],
+            }) + '</div>'
+          : notice('كل الأصناف اللي في الملف موجودة بالفعل — مفيش حاجة هتتضاف.', 'warn')) +
+        (dupes.length
+          ? '<div style="margin-top:10px">' + table(['الكود', 'الصنف', 'السبب'], dupeRows, {
+              hideOnPhone: [0],
+            }) + '</div>'
+          : '');
+
+      itemsImportBtn.disabled = fresh.length === 0;
+    }
+
+    if (itemsPreviewBtn) itemsPreviewBtn.addEventListener('click', previewItems);
+
+    if (itemsFile) {
+      itemsFile.addEventListener('change', () => {
+        itemsPreviewBox.innerHTML = '';
+        itemsImportBtn.disabled = true;
+        pendingItems = [];
+      });
+    }
+
+    if (itemsImportBtn) {
+      itemsImportBtn.addEventListener('click', async () => {
+        if (!pendingItems.length) return;
+        itemsImportBtn.disabled = true;
+        itemsImportBtn.textContent = 'بيضيف…';
+        try {
+          const result = await API.post('/items/import', { items: pendingItems });
+          itemsPreviewBox.innerHTML =
+            notice('اتضاف ' + result.added_count + ' صنف، واتخطى ' + result.skipped_count + '.', 'ok') +
+            '<div class="rows" style="margin-top:8px">' +
+              line('أصناف جديدة', String(result.added_count)) +
+              line('اتخطت', String(result.skipped_count)) +
+            '</div>' +
+            '<div class="card-foot" style="margin-top:10px">' +
+              '<button class="btn small" type="button" data-go="items">شوف الأصناف</button>' +
+            '</div>';
+          pendingItems = [];
+          toast('اتضاف ' + result.added_count + ' صنف');
+        } catch (error) {
+          itemsPreviewBox.innerHTML = notice('مش اتحفظ: ' + esc(error.message), 'bad');
+        } finally {
+          itemsImportBtn.disabled = false;
+          itemsImportBtn.textContent = 'أضف الأصناف';
+        }
       });
     }
 
