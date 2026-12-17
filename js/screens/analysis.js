@@ -343,7 +343,7 @@ window.AnalysisTabs.prices = async function (state) {
 
   return card('مقارنة أسعار المشتريات',
     '<div id="pricesBox"></div>',
-    'سعر كل مورد جنب التاني لنفس الصنف'
+    'سعر كل مورد جنب التاني لنفس الصنف — فواتير شراء وعروض موردين'
   );
 };
 
@@ -355,7 +355,7 @@ function drawPrices(state, data) {
   const chosen = state.priceItem || '';
 
   if (!data.items.length) {
-    box.innerHTML = notice('لسه مفيش فواتير شراء — سجّل شراء من موردين مختلفين عشان المقارنة تبان.', 'warn');
+    box.innerHTML = notice('لسه مفيش أسعار — سجّل فاتورة شراء أو عرض سعر مورد من «عروض الموردين» عشان المقارنة تبان.', 'warn');
     return;
   }
 
@@ -404,7 +404,7 @@ function drawPrices(state, data) {
         : 'مفيش صنف فيه فرق ' + flag + '% أو أكتر — الأسعار قريبة من بعضها',
       hideOnPhone: [2, 4],
     }),
-    shown.length + ' صنف · الفرق محسوب على آخر سعر لكل مورد'
+    shown.length + ' صنف · الفرق محسوب على آخر سعر لكل مورد (فاتورة أو عرض سعر)'
   );
 
   // تفاصيل صنف واحد: كل مورد وسعره
@@ -413,14 +413,21 @@ function drawPrices(state, data) {
 
   const detailRows = selected.suppliers.map((row, index) => {
     const cheapest = index === 0 && selected.suppliers_count > 1;
+    const fromQuote = row.last_source === 'عرض سعر';
+    const sourceBadge = fromQuote
+      ? '<span class="tag">عرض سعر</span>'
+      : '<span class="tag grey">فاتورة</span>';
     return [
       '<span class="tag grey">' + esc(row.code) + '</span>',
       esc(row.name) + (cheapest ? ' <span class="tag">الأرخص</span>' : ''),
       '<strong>' + num(row.last_price) + '</strong>',
-      row.last_date ? '<span class="num">' + esc(row.last_date) + '</span>' : '<span class="muted">—</span>',
+      sourceBadge + ' ' +
+        (row.last_date ? '<span class="num">' + esc(row.last_date) + '</span>' : '<span class="muted">—</span>') +
+        (row.last_stale ? ' <span class="tag warn">قديم</span>' : ''),
       num(row.min_price),
       num(row.avg_price),
       String(row.invoices),
+      row.quotes ? String(row.quotes) : '<span class="muted">—</span>',
     ];
   });
 
@@ -442,13 +449,14 @@ function drawPrices(state, data) {
           selected.has_gap ? 'total' : '')
         : '') +
     '</div>' +
-    table(['الكود', 'المورد', 'آخر سعر', 'تاريخ آخر شراء', 'أقل سعر', 'متوسط السعر', 'فواتير'], detailRows, {
-      empty: 'مفيش مشتريات للصنف ده',
-      hideOnPhone: [5, 6],
+    table(['الكود', 'المورد', 'آخر سعر', 'السعر من', 'أقل سعر', 'متوسط السعر', 'فواتير', 'عروض'], detailRows, {
+      empty: 'مفيش أسعار للصنف ده',
+      hideOnPhone: [4, 5, 7],
     }) +
     '<p class="muted" style="font-size:12.5px;margin-top:8px">' +
       'الأسعار كلها لسعر الوحدة الأساسية للصنف (' + esc(selected.unit || 'كجم') + ')، ' +
-      'ومش محسوب فيها النقل والتغليف.</p>',
+      'ومش محسوب فيها النقل والتغليف. «آخر سعر» ممكن يكون من فاتورة شراء أو من عرض سعر ' +
+      'مسجل — والمصدر مكتوب جنبه.</p>',
     selected.code
   );
 

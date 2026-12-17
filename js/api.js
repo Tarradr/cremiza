@@ -1815,12 +1815,16 @@ function supplierPriceComparison(options) {
       code: supplier.code,
       name: supplier.name,
       invoices: 0,
+      quotes: 0,
       qty: 0,
       value: 0,
       min_price: price,
       max_price: price,
       last_price: price,
       last_date: purchase.date,
+      last_source: 'فاتورة شراء',
+      quote_price: null,
+      quote_date: null,
     });
 
     row.invoices += 1;
@@ -1831,6 +1835,45 @@ function supplierPriceComparison(options) {
     if (purchase.date >= row.last_date) {
       row.last_date = purchase.date;
       row.last_price = price;
+      row.last_source = 'فاتورة شراء';
+    }
+  }
+
+  // عروض أسعار الموردين: سعر متسجل من غير فاتورة — بيدخل جنب أسعار الفواتير
+  for (const quote of (db.supplier_quotes || [])) {
+    const item = db.items.find(row => row.id === quote.item_id);
+    const supplier = db.suppliers.find(row => row.id === quote.supplier_id);
+    if (!item || !supplier) continue;
+
+    const price = toNum(quote.unit_price);
+    if (price <= 0) continue;
+
+    const entry = byItem[item.id] || (byItem[item.id] = { item: item, suppliers: {} });
+    const row = entry.suppliers[supplier.id] || (entry.suppliers[supplier.id] = {
+      code: supplier.code,
+      name: supplier.name,
+      invoices: 0,
+      quotes: 0,
+      qty: 0,
+      value: 0,
+      min_price: price,
+      max_price: price,
+      last_price: price,
+      last_date: quote.date,
+      last_source: 'عرض سعر',
+      quote_price: null,
+      quote_date: null,
+    });
+
+    row.quotes = (row.quotes || 0) + 1;
+    if (!row.quote_date || quote.date >= row.quote_date) {
+      row.quote_date = quote.date;
+      row.quote_price = price;
+    }
+    if (!row.last_date || quote.date >= row.last_date) {
+      row.last_date = quote.date;
+      row.last_price = price;
+      row.last_source = 'عرض سعر';
     }
   }
 
@@ -1848,6 +1891,11 @@ function supplierPriceComparison(options) {
           qty: r3(row.qty),
           last_price: r2(row.last_price),
           last_date: row.last_date,
+          last_source: row.last_source || 'فاتورة شراء',
+          last_stale: (daysSince(row.last_date) || 0) > QUOTE_STALE_DAYS,
+          quotes: row.quotes || 0,
+          quote_price: row.quote_price === null || row.quote_price === undefined ? null : r2(row.quote_price),
+          quote_date: row.quote_date || null,
           min_price: r2(row.min_price),
           max_price: r2(row.max_price),
           avg_price: row.qty ? r2(row.value / row.qty) : r2(row.last_price),
